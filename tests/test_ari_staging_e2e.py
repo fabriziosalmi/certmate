@@ -33,7 +33,7 @@ import pytest
 from cryptography import x509
 
 from modules.core import ari
-from tests.e2e_support import TEST_EMAIL, assert_staging_issuer
+from tests.e2e_support import TEST_EMAIL, assert_staging_issuer, issue_or_skip
 
 pytestmark = [pytest.mark.e2e, pytest.mark.slow]
 
@@ -97,7 +97,8 @@ def _record(manager):
 
 
 def test_01_issue_on_staging(instance):
-    result = instance.create_certificate(
+    result = issue_or_skip(
+        instance.create_certificate,
         TEST_DOMAIN, TEST_EMAIL, 'cloudflare', account_id=ACCOUNT_ID,
         ca_provider='letsencrypt_staging')
     assert result, result

@@ -180,8 +180,13 @@ def load(browser_page, ui_session_cookie):
         assert page.url.split('#')[0].endswith(path.split('#')[0]), (
             f'{path} landed on {page.url}: the page measured is not the page asked for')
         page.wait_for_function('() => window.__stillness && window.__stillness.firstPaint !== null')
+        # Text is laid out again when its font arrives (Inter swaps in), which
+        # CertMate accepts: what is measured starts once the fonts are in, or a
+        # slow font is a 2 px move of the "New" button on an unchanged page.
+        page.evaluate('() => document.fonts.ready.then(() => undefined)')
         # Two more frames on screen with nothing from /api, then the answers.
         page.evaluate('() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))')
+        page.evaluate('() => { window.__stillness.moves.length = 0; window.__stillness.shifts.length = 0; }')
         early = page.evaluate(before_answers) if before_answers else None
         released.append(True)
         for route in held:
