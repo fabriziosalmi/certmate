@@ -20,6 +20,10 @@ Two safety mechanisms, belt and suspenders:
    loudly instead of quietly issuing a trusted cert.
 """
 import os
+import time
+
+# Seconds between one try and the next while the CA says it is busy.
+BUSY_WAITS = (30, 60, 120)
 
 # Default to STAGING. Override with CERTMATE_E2E_CA_PROVIDER=letsencrypt for a
 # deliberate production run (rare, and never in CI).
@@ -124,9 +128,17 @@ def issue_or_skip(fn, *args, **kwargs):
     failure through the same narrow classifier: a CA transient skips with the
     reason, anything else re-raises and stays a failure, so a CertMate defect is
     never swallowed. Returns whatever the call returns on success.
+
+    A busy CA is asked again first, after the waits in BUSY_WAITS, as it asks
+    to be ("Service busy; retry later"): one refusal in the release gate says
+    nothing about the issuance, and skipping it proves nothing either.
     """
-    try:
-        return fn(*args, **kwargs)
-    except Exception as exc:
-        skip_if_the_ca_was_unavailable({"status": "failed", "error": str(exc)})
-        raise
+    for wait in (*BUSY_WAITS, None):
+        try:
+            return fn(*args, **kwargs)
+        except Exception as exc:
+            error = str(exc)
+            if wait is None or "service busy" not in error.lower():
+                skip_if_the_ca_was_unavailable({"status": "failed", "error": error})
+                raise
+            time.sleep(wait)

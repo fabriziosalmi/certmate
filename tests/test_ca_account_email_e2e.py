@@ -29,7 +29,7 @@ import uuid
 
 import pytest
 
-from tests.e2e_support import TEST_EMAIL, assert_staging_issuer
+from tests.e2e_support import TEST_EMAIL, assert_staging_issuer, issue_or_skip
 
 pytestmark = [pytest.mark.e2e, pytest.mark.slow]
 
@@ -98,7 +98,8 @@ def _contacts_sent_to_the_ca(manager):
 
 
 def test_01_issue_under_the_second_account(instance):
-    result = instance.create_certificate(
+    result = issue_or_skip(
+        instance.create_certificate,
         TEST_DOMAIN, TEST_EMAIL, 'cloudflare', account_id=DNS_ACCOUNT,
         ca_provider='letsencrypt_staging', ca_account_id=CA_ACCOUNT)
     assert result, result
