@@ -36,8 +36,8 @@ CertMate serves the web UI and the API on a fixed number of threads
 and `/health` timed out, so a healthcheck with a 10-second timeout counted
 failures while every check was fine.
 
-So the same report is also served on `HEALTH_PORT`, by a server on a thread of
-its own that no request can take:
+So the same report is also served on `HEALTH_PORT`, by a small server apart
+from the request threads:
 
 ```bash
 curl -fsS http://localhost:8001/health
@@ -49,6 +49,13 @@ serves `GET /health` and nothing else. It is not published by the compose
 files: the checks run inside the container. Without `HEALTH_PORT` (a
 bare-metal install, unless you set it) no second port is opened, and
 `/health` on the request port works as before.
+
+The port needs no credential, so keep it to whatever probes the container. Its
+own clients are limited: a connection has 3 seconds in all to send its request,
+and at most 16 are read at once. When they are all taken, the oldest that has
+not finished its request is dropped for the new one. In v2.60.0 the port read
+one connection at a time, and four that sent nothing, or one that sent its
+request slowly, were enough to make a probe time out.
 
 A health check that always answers would hide a server whose threads are
 stuck for good, and nothing would restart it. So the report also says whether
