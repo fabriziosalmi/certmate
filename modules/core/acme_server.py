@@ -104,7 +104,8 @@ LIST_OPTIONS = ('allowed_identifiers',)
 INT_OPTIONS = {'validity_days': (acme_ca.MIN_VALIDITY_DAYS, acme_ca.MAX_VALIDITY_DAYS)}
 
 KID_RE = re.compile(r'^[A-Za-z0-9_-]{1,64}$')
-_LABEL_RE = re.compile(r'^(?!-)[a-z0-9-]{1,63}(?<!-)$')
+# `\Z`, not `$`, which also matches before a final line break.
+_LABEL_RE = re.compile(r'^(?!-)[a-z0-9-]{1,63}(?<!-)\Z')
 MAX_PATTERNS = 50
 MAX_NOTE_LENGTH = 200
 
