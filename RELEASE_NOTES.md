@@ -4,6 +4,10 @@ One file per release, in [docs/releases/](docs/releases/). This page is
 generated from them by `scripts/build_release_index.py`; edit the release file,
 not this list.
 
+## v2.60.1 (an API key restricted to domains is judged on the name that is issued, and the health port answers whatever its other clients do)
+
+[Read the notes](docs/releases/v2.60.1.md)
+
 ## v2.60.0 (overlapping listings no longer take the server down, and /health answers on a port no request can take)
 
 [Read the notes](docs/releases/v2.60.0.md)
