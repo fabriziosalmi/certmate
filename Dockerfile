@@ -267,7 +267,7 @@ ENV GUNICORN_TIMEOUT=300
 # Request threads (default 8, see CMD). The app reads the same variable to
 # know when every thread is busy (#1463).
 ENV GUNICORN_THREADS=8
-# /health on a thread of its own (#1463): it answers while slow requests hold
+# /health apart from the request threads (#1463): it answers while slow requests hold
 # every request thread, and says 503 when none of them has finished for
 # CERTMATE_HEALTH_STALL_SECONDS (by default a minute past GUNICORN_TIMEOUT,
 # 360 s). /health on $PORT stays.
@@ -279,7 +279,7 @@ USER certmate
 # Expose port (documents the default; actual port is controlled by $PORT)
 EXPOSE 8000
 
-# Health check asks $HEALTH_PORT, whose server no request can take: on $PORT
+# Health check asks $HEALTH_PORT, apart from the request threads: on $PORT
 # a few slow listings made the check time out and Docker mark the container
 # unhealthy while every check was fine (#1463).
 #

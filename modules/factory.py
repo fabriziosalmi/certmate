@@ -91,7 +91,7 @@ def _format_thread_stack(thread_id: int) -> str:
 
 
 def setup_health_port(app: Flask, container: AppContainer):
-    """Count requests, and serve /health on HEALTH_PORT from its own thread (#1463).
+    """Count requests, and serve /health on HEALTH_PORT apart from the request threads (#1463).
 
     The count is always on, so /health on the request port can say when
     requests stop moving. The second server starts only when HEALTH_PORT is
@@ -127,7 +127,7 @@ def setup_health_port(app: Flask, container: AppContainer):
     except OSError as e:
         logger.error(f"Could not serve /health on {host}:{port_number}: {e}; it is served on the request port only")
         return
-    logger.info(f"/health is also served on {host}:{port_number}, on its own thread")
+    logger.info(f"/health is also served on {host}:{port_number}, apart from the request threads")
 
 
 def setup_slow_request_logging(app: Flask, container: AppContainer):
