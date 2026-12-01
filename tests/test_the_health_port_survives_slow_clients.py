@@ -224,9 +224,13 @@ def test_a_client_that_leaves_before_its_answer_is_not_logged(serve, connect, ca
     assert [r for r in caplog.records if r.name == health_server.__name__] == []
 
 
-def test_a_report_that_raises_is_logged_with_its_traceback(serve, caplog):
+@pytest.mark.parametrize('failure', [OSError, ConnectionRefusedError, ConnectionResetError, BrokenPipeError,
+                                     TimeoutError, RuntimeError, KeyError])
+def test_a_report_that_raises_is_logged_with_its_traceback(serve, caplog, failure):
+    """Whatever it raises: a storage backend that refuses the connection raises
+    what a client that went away does, and is not one."""
     def report():
-        raise OSError(5, 'the disk stopped answering')
+        raise failure('the disk stopped answering')
 
     port = serve(report)
     with caplog.at_level('INFO'):

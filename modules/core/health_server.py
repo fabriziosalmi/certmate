@@ -60,7 +60,7 @@ class _HealthHandler(BaseHTTPRequestHandler):
         if self.path.split('?', 1)[0] != '/health':
             self._send(404, {'error': 'Only /health is served on this port'})
             return
-        body, status = self.server.report()
+        body, status = self.server.report_for(self.connection)
         self._send(status, body)
 
     def _send(self, status, body):
@@ -88,6 +88,8 @@ class _HealthServer(ThreadingHTTPServer):
         self._lock = threading.Lock()
         # Connections still sending their request, oldest first, and since when.
         self._reading: dict[socket.socket, float] = {}
+        # Connections whose report is being built.
+        self._reporting: set[socket.socket] = set()
         super().__init__(address, _HealthHandler)
 
     def server_bind(self):
@@ -121,7 +123,23 @@ class _HealthServer(ThreadingHTTPServer):
 
     def shutdown_request(self, request):
         self.request_is_complete(request)
+        with self._lock:
+            self._reporting.discard(request)
         super().shutdown_request(request)
+
+    def report_for(self, request):
+        """The report, for *request*: still noted as being built if it raises."""
+        with self._lock:
+            self._reporting.add(request)
+        try:
+            answer = self.report()
+        except TimeoutError as e:
+            # The base handler takes one for a client that sent too slowly, and
+            # drops it without a word.
+            raise RuntimeError('The health report timed out') from e
+        with self._lock:
+            self._reporting.discard(request)
+        return answer
 
     def request_is_complete(self, request):
         """*request* has been read, or is over: it is no longer one to drop.
@@ -158,10 +176,11 @@ class _HealthServer(ThreadingHTTPServer):
     def handle_error(self, request, client_address):
         # The connection is dropped, which fails the probe. A client that went
         # away is not news, and one that does so on purpose must not fill the
-        # log; a report that failed is, with its traceback.
+        # log; a report that failed is, with its traceback, and what it raised
+        # does not say which: a backend that refuses raises a ConnectionError too.
         with self._lock:
-            still_reading = request in self._reading
-        if still_reading or isinstance(sys.exc_info()[1], ConnectionError):
+            still_reading, reporting = request in self._reading, request in self._reporting
+        if not reporting and (still_reading or isinstance(sys.exc_info()[1], ConnectionError)):
             logger.debug("A client of the health port went away", exc_info=True)
         else:
             logger.warning("The health report failed", exc_info=True)
