@@ -7,7 +7,7 @@ Measured on 2026-11-25: 8 cold listings of 2,000 certificates held the 8 threads
 for 45 s each, and /health on the request port timed out at 30 s.
 
 So the health report is also served on `HEALTH_PORT` by a small server on its
-own thread, which no request can take. A health check that always answers
+own threads, apart from the ones requests take. A health check that always answers
 would hide a server whose threads are stuck for good, so the report also says
 whether requests still move: when every request thread has been busy and none
 has finished for `CERTMATE_HEALTH_STALL_SECONDS`, it answers 503 "unhealthy",
@@ -156,7 +156,7 @@ def test_the_health_port_says_503_when_the_report_does():
 
 
 def test_a_client_that_sends_nothing_does_not_hold_the_health_port():
-    """One server thread: a connection that never sends a request must be
+    """A connection that never sends a request must be
     dropped, or it would be the next thing that makes /health time out."""
     server = start_health_server(lambda: ({'status': 'healthy'}, 200), '127.0.0.1', 0)
     port = server.server_address[1]
