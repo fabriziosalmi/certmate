@@ -58,6 +58,29 @@ def _no_inherited_proxy():
 
 
 @pytest.fixture(scope="session", autouse=True)
+def _one_event_worker_per_app():
+    """An app a test creates starts one event worker, not four.
+
+    A bus's workers are daemon threads that outlive it on purpose (see
+    `EventBus.stop`), so in one process they add up, one app at a time. macOS
+    allows a process 4,096 threads: on 2026-12-01 the selection the release
+    gate runs left 4,023 alive, and 73 new tests took it past the limit, where
+    everything that starts a thread fails with "can't start new thread". CI
+    does not see it: four processes, and a higher limit.
+
+    What the suite says about the pool itself gives its bus a size, or takes
+    this variable away.
+    """
+    saved = os.environ.get('CERTMATE_EVENT_WORKERS')
+    os.environ['CERTMATE_EVENT_WORKERS'] = '1'
+    yield
+    if saved is None:
+        os.environ.pop('CERTMATE_EVENT_WORKERS', None)
+    else:
+        os.environ['CERTMATE_EVENT_WORKERS'] = saved
+
+
+@pytest.fixture(scope="session", autouse=True)
 def _isolate_runtime_dirs(tmp_path_factory):
     """Keep `create_app()` out of the checkout's real runtime directories.
 
