@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import ClassVar
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes
+from cryptography.x509.oid import ObjectIdentifier, PublicKeyAlgorithmOID
 from .ca_manager import CAManager, resolve_ca_account
 from .cert_labels import tags_from_metadata
 from .shell import ShellExecutor, redact_command
@@ -65,6 +66,19 @@ from .utils import (
 )
 
 logger = logging.getLogger(__name__)
+
+# SubjectPublicKeyInfo algorithms, independent of the issuer's signature.
+_PUBLIC_KEY_ALGORITHMS = {
+    PublicKeyAlgorithmOID.RSAES_PKCS1_v1_5: 'RSA',
+    PublicKeyAlgorithmOID.RSASSA_PSS: 'RSA',
+    PublicKeyAlgorithmOID.EC_PUBLIC_KEY: 'ECDSA',
+    PublicKeyAlgorithmOID.ED25519: 'Ed25519',
+    PublicKeyAlgorithmOID.ED448: 'Ed448',
+    PublicKeyAlgorithmOID.DSA: 'DSA',
+    ObjectIdentifier('2.16.840.1.101.3.4.3.17'): 'ML-DSA-44',
+    ObjectIdentifier('2.16.840.1.101.3.4.3.18'): 'ML-DSA-65',
+    ObjectIdentifier('2.16.840.1.101.3.4.3.19'): 'ML-DSA-87',
+}
 
 #: The prefixes a failed certbot run is raised with. The API strips the
 #: creation one before adding its own (resources_lifecycle), so both sides
@@ -2875,6 +2889,7 @@ class CertificateManager:
                     not_before, expiry_date, renewal_threshold_days, now_utc,
                     None if external else renew_instant),
                 'not_before': renewal_policy.stamp(not_before),
+                'public_key_algorithm': _PUBLIC_KEY_ALGORITHMS.get(cert.public_key_algorithm_oid),
                 'private_key_present': _private_key_present(key_state),
                 'private_key_state': key_state,
                 'reissue_required': self._reissue_required(domain, key_state),
@@ -2939,6 +2954,7 @@ class CertificateManager:
             'seconds_left': None,
             'expired': None,
             'needs_renewal': True,
+            'public_key_algorithm': None,
             'private_key_present': _private_key_present(key_state),
             'private_key_state': key_state,
             'reissue_required': self._reissue_required(domain, key_state),
@@ -2992,6 +3008,7 @@ class CertificateManager:
             'seconds_left': None,
             'expired': None,
             'needs_renewal': False,
+            'public_key_algorithm': None,
             'dns_provider': dns_provider,
             # An IP certificate being issued is listed by its address too.
             'ip_address': ip_for_cert_name(domain),

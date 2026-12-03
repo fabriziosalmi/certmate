@@ -418,6 +418,13 @@ def create_api_models(api):
                 'produces certificates with no key, which is why this is '
                 'reported rather than assumed.'
             )),
+        'public_key_algorithm': fields.String(
+            description=(
+                'The leaf certificate public key algorithm, for example RSA, '
+                'ECDSA or Ed25519. RSA includes RSA-PSS. Null for a missing or '
+                'unreadable certificate or an unrecognised algorithm. Added in '
+                'API contract 2.80.'
+            )),
         'private_key_state': fields.String(
             description=(
                 "One of 'present', 'missing', 'mismatched', 'unknown' or "
