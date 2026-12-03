@@ -935,6 +935,17 @@ METADATA_SCHEMA_VERSION = 1
 #                                   server did not answer at all), and every
 #                                   condition that answered 200 still does. The
 #                                   same report is served on HEALTH_PORT.
+#                                   2.80, MINOR: POST /api/deploy/test/<hook_id>
+#                                   takes no body (#1582): a request with no JSON
+#                                   body runs the hook for test.example.com, as
+#                                   one with {} does, where it answered 500. A
+#                                   JSON body that is not an object is a 400 and
+#                                   the hook does not run; it answered 500 too.
+#                                   The rule below calls a changed status MAJOR;
+#                                   counted MINOR as 2.38 and 2.73 counted
+#                                   theirs: both old answers were a server error
+#                                   for a request, and the call with an object
+#                                   answers as before.
 #
 # Bump the MINOR when the surface grows in a way a caller can ignore: a new
 # endpoint, a new field on a response, a new optional request field. Bump the
@@ -960,7 +971,7 @@ METADATA_SCHEMA_VERSION = 1
 # snapshot lists these), a route with no 2xx answer (listed with its reason), the
 # dashboard's /api/web/ calls, or a change of MEANING with the structure
 # unchanged: for those, read the rule and move the number yourself.
-API_CONTRACT_VERSION = '2.79'
+API_CONTRACT_VERSION = '2.80'
 
 # Protocols the deployment probe can speak. A domain fact, not an API one: the
 # service validates against it and modules/api/tls_probe drives it (#672 — it

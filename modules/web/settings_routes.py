@@ -423,6 +423,43 @@ def _save_deploy_config(deploy_manager, audit_logger):
     return jsonify(refusal), 400
 
 
+def _run_deploy_hook_test(deploy_manager, audit_logger, hook_id):
+    """POST /api/deploy/test/<hook_id>: read the optional body, dry-run, audit."""
+    # The body is optional: the hook id is in the path and `domain` has a
+    # default. Previously this read `request.json`, which raises for a request
+    # with no JSON content type, so the documented call with no body answered
+    # 500 (#1582).
+    data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        return jsonify({'error': 'Request body must be a JSON object'}), 400
+    domain = data.get('domain', 'test.example.com')
+    result = deploy_manager.test_hook(hook_id, domain=domain)
+    if audit_logger:
+        actor = getattr(request, 'current_user', {}) or {}
+        # We audit the *attempt* (success or failure of the dry-run)
+        # because the test path executes the hook command end-to-end
+        # against a test domain — admins need a trail of who poked
+        # what, even on a successful no-op test. The status is the
+        # outcome: it was `success` for a test that exited 1 and for a
+        # hook that was not in settings at all (#1511, P41).
+        passed = bool(result.get('success'))
+        audit_logger.log_deploy_hook_changed(
+            scope=domain,
+            hook_id=hook_id,
+            operation='test',
+            user=actor.get('username'),
+            ip_address=request.remote_addr,
+            status='success' if passed else 'failure',
+            error=None if passed else _test_failure(result),
+        )
+    # A hook that does not exist is a 404. A hook that ran is a 200 whether it passed or
+    # not: the run record carries `success` and `error`, and its `error` key is there
+    # (null) on a pass, so testing for the key answered 404 for every hook that ran (#1107).
+    if result.get('reason') == 'hook_missing_from_config':
+        return jsonify(result), 404
+    return jsonify(result)
+
+
 def _register_target_preview_route(app, auth_manager, deploy_manager):
     @app.route('/api/deploy/targets/preview', methods=['POST'])
     @auth_manager.require_role('admin')
@@ -1118,33 +1155,7 @@ def register_settings_routes(app, managers, require_web_auth, auth_manager,
             return jsonify({'error': 'Deploy manager not available'}), 503
 
         try:
-            data = request.json or {}
-            domain = data.get('domain', 'test.example.com')
-            result = deploy_manager.test_hook(hook_id, domain=domain)
-            if audit_logger:
-                actor = getattr(request, 'current_user', {}) or {}
-                # We audit the *attempt* (success or failure of the dry-run)
-                # because the test path executes the hook command end-to-end
-                # against a test domain — admins need a trail of who poked
-                # what, even on a successful no-op test. The status is the
-                # outcome: it was `success` for a test that exited 1 and for a
-                # hook that was not in settings at all (#1511, P41).
-                passed = bool(result.get('success'))
-                audit_logger.log_deploy_hook_changed(
-                    scope=domain,
-                    hook_id=hook_id,
-                    operation='test',
-                    user=actor.get('username'),
-                    ip_address=request.remote_addr,
-                    status='success' if passed else 'failure',
-                    error=None if passed else _test_failure(result),
-                )
-            # A hook that does not exist is a 404. A hook that ran is a 200 whether it passed or
-            # not: the run record carries `success` and `error`, and its `error` key is there
-            # (null) on a pass, so testing for the key answered 404 for every hook that ran (#1107).
-            if result.get('reason') == 'hook_missing_from_config':
-                return jsonify(result), 404
-            return jsonify(result)
+            return _run_deploy_hook_test(deploy_manager, audit_logger, hook_id)
         except Exception as e:
             logger.error(f"Failed to test deploy hook {hook_id}: {e}")
             return jsonify({'error': 'Failed to test deploy hook'}), 500
