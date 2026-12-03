@@ -108,13 +108,10 @@ def _certificate(index, days):
             'san_domains': [], 'has_private_key': True}
 
 
-# Twelve, with some expiring: two-digit counters, the size most dashboards have.
+# Twelve, with some expiring: two-digit counts, the size most dashboards have.
 TWELVE = [_certificate(i, d) for i, d in enumerate([80, 45, 20, 5, 60, 30, 85, 12, 70, 3, 50, 40])]
-# A hundred and fifty: three-digit counters, wider than the placeholder strip.
-# This is the size at which the navigation bar wrapped onto a second line and
-# stayed there. And fifteen hundred, the size at which the counters no longer
-# fit beside the toggle at all: the bar still keeps one line, and the labels
-# shorten instead.
+# The large counts that used to wrap the header before the server totals were
+# removed (#1580). They still have to fit in the table's filter chips.
 HUNDREDS = [_certificate(i, 40 + i % 50) for i in range(150)]
 THOUSANDS = [_certificate(i, 40 + i % 50) for i in range(1500)]
 
@@ -238,11 +235,12 @@ def test_the_certificate_list_opens_without_anything_moving(load, width):
 
 @pytest.mark.parametrize('certificates', [HUNDREDS, THOUSANDS], ids=['150', '1500'])
 @pytest.mark.parametrize('width', [1280, 1440, 1920])
-def test_large_counters_keep_the_navigation_on_one_line(load, width, certificates):
+def test_large_list_counts_keep_the_navigation_on_one_line(load, width, certificates):
     seen = load('/', width, _fake(certificates))
     page = seen['page']
     total = str(len(certificates))
-    assert page.locator('#statsCards').inner_text().split()[0] == total
+    assert page.locator('[data-status-count="all"]').inner_text() == total
+    assert page.locator('#statsCards').count() == 0
     nav = page.locator('body > nav').first.bounding_box()
     logo = page.locator('body > nav img').first.bounding_box()
     # One line: the bar is as tall as its logo row (64 px) plus its border.
@@ -261,9 +259,11 @@ def test_the_client_list_opens_without_anything_moving(load, width):
 # The text of the counter strips on screen. A placeholder segment is
 # aria-hidden and its text transparent: it says nothing, to the eye or to a
 # screen reader, so it is left out.
-COUNTERS = """() => [...document.querySelectorAll('#statsCards, #clientStatsCards, #acmeStatsCards')]
+TOPBAR_COUNTERS = """() => [...document.querySelectorAll('#clientStatsCards, #acmeStatsCards')]
     .filter(s => s.checkVisibility())
     .map(s => [...s.children].filter(c => c.getAttribute('aria-hidden') !== 'true').map(c => c.innerText).join(' '))"""
+SERVER_LIST_COUNTS = """() => [...document.querySelectorAll('[data-status-count]')]
+    .map(c => c.textContent.trim())"""
 
 
 @pytest.mark.parametrize('view', ['client', 'acme'])
@@ -271,7 +271,7 @@ def test_a_link_to_the_client_or_acme_view_never_shows_the_server_list(load, vie
     """The server list is the default view and is not cloaked. On /#client it
     used to be on screen until Alpine switched views (about 130 ms on a link
     with 400 ms of latency, in a screen recording)."""
-    seen = load(f'/#{view}', 1440, _fake(TWELVE), before_answers=COUNTERS, hold_alpine=True)
+    seen = load(f'/#{view}', 1440, _fake(TWELVE), before_answers=TOPBAR_COUNTERS, hold_alpine=True)
     assert seen['serverListSeen'] is False
     # And the strip on screen before any answer is that view's own, not empty.
     assert len(seen['before_answers']) == 1, seen['before_answers']
@@ -282,11 +282,12 @@ def test_no_counter_says_zero_before_its_numbers_arrive(load, path):
     """Before the answers, a counter is a placeholder. The client and ACME
     strips printed 0 ("0 TOTAL 0 ACTIVE") until their numbers came, which on a
     slow link is a false claim on screen for most of a second."""
-    seen = load(path, 1440, _fake(TWELVE), before_answers=COUNTERS)
-    strips = seen['before_answers']
-    assert len(strips) == 1, f'{path}: {len(strips)} counter strips on screen before the answers'
-    numbers = [line for line in strips[0].split() if line[:1].isdigit()]
-    assert numbers == [], f'{path}: counters before the answers read {strips[0]!r}'
+    read_counts = SERVER_LIST_COUNTS if path == '/' else TOPBAR_COUNTERS
+    seen = load(path, 1440, _fake(TWELVE), before_answers=read_counts)
+    counters = seen['before_answers']
+    assert len(counters) == (5 if path == '/' else 1), (path, counters)
+    numbers = [word for counter in counters for word in counter.split() if word[:1].isdigit()]
+    assert numbers == [], f'{path}: counters before the answers read {counters!r}'
 
 
 @pytest.mark.parametrize('path, width', [
