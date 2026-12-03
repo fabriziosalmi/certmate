@@ -15,14 +15,10 @@
 <style>
     html[data-cert-view="client"] #serverCertificatesView,
     html[data-cert-view="acme"] #serverCertificatesView { display: none; }
-    /* The three counter strips in the topbar, one per view. They were x-cloak,
-       so none was on screen until Alpine started: on a phone, where the strip
-       has a line of its own, the bar then grew by that line and the page under
-       it dropped 53 px. Now the strip for the view in the URL is there from the
-       first paint, and the other two are not. */
+    /* Reserve the active view's header height before Alpine starts. */
     html[data-cert-view="server"] #clientStatsCards, html[data-cert-view="server"] #acmeStatsCards,
-    html[data-cert-view="client"] #statsCards, html[data-cert-view="client"] #acmeStatsCards,
-    html[data-cert-view="acme"] #statsCards, html[data-cert-view="acme"] #clientStatsCards { display: none; }
+    html[data-cert-view="client"] #acmeStatsCards,
+    html[data-cert-view="acme"] #clientStatsCards { display: none; }
 </style>
 <script nonce="{{ csp_nonce }}">
 (function () {
@@ -35,13 +31,8 @@
 </script>
 {% endblock %}
 {% block content %}
-    <!-- Main Content
-
-         The header band that stood here — view toggle, certificate counters —
-         is in the topbar now (partials/_dashboard_topbar.html), which is why
-         this wrapper carries a bare `x-data`: it is an Alpine root that reads
-         the `certs` store the topbar writes, and holds no state of its own
-         (#359). -->
+    <!-- The dashboard panels read the view selected in the topbar via the
+         Alpine certs store (#359). -->
     <div class="max-w-7xl mx-auto py-6 px-4 sm:px-6 lg:px-8" x-data>
 
         <!-- Create Certificate drawer (overlay from the right). The form below
@@ -633,12 +624,9 @@
         CertMate.globalActions(['closeCertDrawer', 'openCertDrawer', 'openCreateCertForm', 'setDrawerType']);
         </script>
 
-        <!-- SERVER CERTIFICATES (stats + table). The creation drawer sits
+        <!-- SERVER CERTIFICATES. The creation drawer sits
              above, outside this x-show, so it is available from either view. -->
         <div id="serverCertificatesView" x-show="$store.certs.view === 'server'">
-        <!-- The stat counters are in the topbar, beside the view toggle
-             (partials/_dashboard_topbar.html). updateStats() renders them into
-             #statsCards there. -->
 
         <!-- Certificates with no private key anywhere (#966): what restoring a
              share-safe backup leaves. Filled by renderKeylessBanner(). -->
