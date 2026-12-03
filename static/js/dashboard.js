@@ -1178,6 +1178,12 @@
         return '<span class="text-muted">\u2014</span>';
     }
 
+    function certificateKeyTypeBadge(algorithm) {
+        return algorithm === 'RSA'
+            ? CertMate.statusBadge('warning', 'fa-triangle-exclamation', 'RSA', 'RSA public key')
+            : CertMate.statusBadge('neutral', 'fa-key', algorithm || 'Unknown', 'Certificate public key type');
+    }
+
     function displayCertificates(certificates) {
         var container = document.getElementById('certificatesList');
         var thead = document.querySelector('#certificatesTable thead');
@@ -1289,6 +1295,7 @@
             }
 
             var daysKnown = cert.days_until_expiry !== null && cert.days_until_expiry !== undefined;
+            var keyTypeBadge = rowRaw(certificateKeyTypeBadge(cert.public_key_algorithm));
             var isExpired = hasExpired(cert);
             var isExpiringSoon = !isExpired && isExpiring(cert);
             var isOverdueRow = isExpiringSoon && isOverdue(cert);
@@ -1405,6 +1412,7 @@
                         <i class="fas ${rowRaw(lockIcon)} ${rowRaw(lockColor)} mr-2 text-sm shrink-0" aria-hidden="true"></i>
                         <div class="min-w-0">
                             ${nameButton(title)}
+                            <div class="mt-1">${keyTypeBadge}</div>
                             ${ipHint}
                             ${aliasHint}
                             ${renewalFailedHint}
@@ -1880,6 +1888,7 @@
                 (cert.ip_address ? detailRow('IP address', '<span class="font-mono break-all">' + escapeHtml(cert.ip_address) + '</span>') : '') +
                 // A certificate named apart from the host it is served at (#854).
                 (cert.host && cert.host !== cert.domain && !cert.ip_address ? detailRow('Host', '<span class="font-mono break-all">' + escapeHtml(cert.host) + '</span>') : '') +
+                detailRow('Key type', certificateKeyTypeBadge(cert.public_key_algorithm)) +
                 (providerLabel ? detailRow('DNS Provider', providerCell) : '') +
                 // Always rendered, unlike the row above it. The panel is where
                 // an operator goes to ask "what is this certificate", and

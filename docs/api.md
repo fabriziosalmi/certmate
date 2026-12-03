@@ -276,6 +276,7 @@ rather than written by hand:
   "renews_at": "2026-11-03T08:41:10Z",
   "expiry_status": "ok",
   "not_before": "2026-09-01T09:17:12Z",
+  "public_key_algorithm": "ECDSA",
   "private_key_present": true,
   "private_key_state": "present",
   "reissue_required": false,
@@ -347,6 +348,7 @@ A certificate with no private key beside it cannot complete a handshake, and
 
 | field | meaning |
 | :--- | :--- |
+| `public_key_algorithm` | The leaf certificate public key algorithm, for example `RSA`, `ECDSA` or `Ed25519`. RSA includes RSA-PSS. Null for a missing or unreadable certificate or an unrecognised algorithm. Since API contract 2.80. |
 | `private_key_state` | `present`, `missing`, `mismatched`, `unknown`, or `external`. |
 | `private_key_present` | Whether a key was found. `null` when it was not looked for. |
 | `usable` | `exists` AND a matching key. `null` when the storage backend does not fetch key material on this path and says so, which today means Azure Key Vault. |
