@@ -2900,6 +2900,12 @@ configured maintenance window opens.
 Runs the hook without a real certificate change, so a broken hook is found
 before a renewal depends on it.
 
+The body is optional. `{"domain": "www.example.com"}` sets the domain the hook is
+run for; without a body, or without `domain`, it is `test.example.com`. A JSON body
+that is not an object is a **400**, and the hook does not run. Both since API
+contract **2.80**: before it, a request with no JSON body and a body that was not
+an object answered **500**.
+
 Answers **200** for a hook that ran, whether it passed or not: the body is the run
 record, with `success`, `exit_code`, `stdout`, `stderr` and `error` (null on a pass).
 A hook that is not in the configuration is a **404**, with `reason:
