@@ -941,6 +941,17 @@ METADATA_SCHEMA_VERSION = 1
 #                                   (#1584). A new accepted value of an optional
 #                                   request field; every value accepted before
 #                                   means what it meant.
+#                                   2.81, MINOR: the crypto report classifies
+#                                   ML-DSA keys and signatures as pqc (#1587). A
+#                                   certificate with an ML-DSA key is
+#                                   quantum_vulnerable true when a classical
+#                                   algorithm signed it, null when its signature
+#                                   is missing or not recognised, false only when
+#                                   the signature is ML-DSA too; detail names the
+#                                   classical part. MINOR, as 2.63: such a
+#                                   certificate was counted as not known, and
+#                                   every certificate of another algorithm reads
+#                                   as before.
 #
 # Bump the MINOR when the surface grows in a way a caller can ignore: a new
 # endpoint, a new field on a response, a new optional request field. Bump the
@@ -966,7 +977,7 @@ METADATA_SCHEMA_VERSION = 1
 # snapshot lists these), a route with no 2xx answer (listed with its reason), the
 # dashboard's /api/web/ calls, or a change of MEANING with the structure
 # unchanged: for those, read the rule and move the number yourself.
-API_CONTRACT_VERSION = '2.80'
+API_CONTRACT_VERSION = '2.81'
 
 # Protocols the deployment probe can speak. A domain fact, not an API one: the
 # service validates against it and modules/api/tls_probe drives it (#672 — it

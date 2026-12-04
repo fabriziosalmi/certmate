@@ -12,7 +12,7 @@ post-quantum certificates.
 
 The classification is deliberately **data-driven** (see
 :data:`KEY_RULES` / :data:`SIGNATURE_RULES` / :data:`DEPRECATION_NOTES`) so new
-algorithms — ML-DSA, composite / hybrid certificates — can be added by
+algorithms — SLH-DSA, composite / hybrid certificates — can be added by
 extending a table, without touching the reporting logic.
 
 Pure and offline: :func:`build_crypto_report` takes inventory records and
@@ -27,7 +27,7 @@ import io
 CLASS_WEAK = 'weak'            # below any acceptable bar — act now
 CLASS_ACCEPTABLE = 'acceptable'  # fine classically, but quantum-vulnerable
 CLASS_MODERN = 'modern'       # modern classical (EdDSA)
-CLASS_PQC = 'pqc'             # post-quantum (none deployed yet; table-ready)
+CLASS_PQC = 'pqc'             # post-quantum (ML-DSA, #1587)
 CLASS_UNKNOWN = 'unknown'
 
 # Elliptic curves considered acceptable strength (P-256 and up; include the
@@ -37,9 +37,11 @@ _EC_ACCEPTABLE = {'secp256r1', 'prime256v1', 'secp384r1', 'secp521r1'}
 # Minimum acceptable RSA modulus size.
 _RSA_MIN = 2048
 
-# Post-quantum key algorithm names — empty today, but the report classifies any
-# that appear here as CLASS_PQC / not quantum-vulnerable. Extend as PQC lands.
-PQC_KEY_TYPES = set()
+# Post-quantum key algorithm names, as cert_probe names them: ML-DSA (FIPS 204, RFC 9881).
+# A key here is CLASS_PQC; whether the certificate is quantum-safe also depends on what
+# signed it (see _quantum_exposure). Extend as other algorithms land.
+PQC_KEY_TYPES = {'ML-DSA-44', 'ML-DSA-65', 'ML-DSA-87'}
+_PQC_KEY_TYPES_UPPER = {name.upper() for name in PQC_KEY_TYPES}
 
 
 def _classify_key(key_type, key_size, curve):
@@ -47,8 +49,8 @@ def _classify_key(key_type, key_size, curve):
     ktype = (key_type or '').strip()
     upper = ktype.upper()
 
-    if ktype in PQC_KEY_TYPES:
-        return CLASS_PQC, False, 'post-quantum algorithm'
+    if upper in _PQC_KEY_TYPES_UPPER:
+        return CLASS_PQC, False, f'{ktype} (post-quantum)'
     if upper == 'RSA':
         if key_size and key_size < _RSA_MIN:
             return CLASS_WEAK, True, f'RSA {key_size}-bit is below {_RSA_MIN}-bit'
@@ -63,8 +65,8 @@ def _classify_key(key_type, key_size, curve):
     if upper == 'DSA':
         return CLASS_WEAK, True, 'DSA is deprecated'
     # Not False: an algorithm this table does not know is not thereby quantum-safe. False
-    # read as "safe" and was counted that way, so an ML-DSA certificate, which the probe
-    # cannot name yet, looked safe for the wrong reason. None is "not known", counted apart.
+    # read as "safe" and was counted that way, so an algorithm the probe cannot name looked
+    # safe for the wrong reason. None is "not known", counted apart.
     return CLASS_UNKNOWN, None, ktype or 'unknown key algorithm'
 
 
@@ -72,6 +74,8 @@ def _classify_key(key_type, key_size, curve):
 # certificate's signatureAlgorithm (e.g. "sha256WithRSAEncryption",
 # "ecdsa-with-SHA384"). First match wins; order matters.
 SIGNATURE_RULES = (
+    # ML-DSA signs the message itself, with no separate hash: "ML-DSA-65" -> "mldsa65".
+    ('mldsa', CLASS_PQC),
     ('md5', CLASS_WEAK),
     ('sha1', CLASS_WEAK),
     ('sha224', CLASS_ACCEPTABLE),
@@ -113,6 +117,28 @@ def _classify_signature(sig_algo):
         if needle in text:
             return cls
     return CLASS_UNKNOWN
+
+
+_CLASSICAL = (CLASS_WEAK, CLASS_ACCEPTABLE, CLASS_MODERN)
+
+
+def _quantum_exposure(key_class, key_vulnerable, key_detail, sig, sig_class):
+    """(quantum_vulnerable, detail) of the certificate as a whole, key and signature.
+
+    A certificate is quantum-safe only if both are: an ML-DSA key signed by an RSA or ECDSA CA
+    can be forged by forging the CA's signature, and an RSA key signed by an ML-DSA CA can be
+    impersonated by breaking the key. The detail says which part is classical.
+    """
+    if key_class != CLASS_PQC:
+        if key_vulnerable and sig_class == CLASS_PQC:
+            return True, f'{key_detail}; the signature ({sig}) is post-quantum, the key is classical'
+        return key_vulnerable, key_detail
+    if sig_class == CLASS_PQC:
+        return False, f'{key_detail}, signed with {sig}'
+    if sig_class in _CLASSICAL:
+        return True, f'{key_detail}, but the signature ({sig}) is classical and quantum-vulnerable'
+    # The signature is missing or not recognised: the key alone does not make the certificate safe.
+    return None, f'{key_detail}; the signature ({sig or "not recorded"}) is not recognised'
 
 
 def _key_label(key):
@@ -170,6 +196,8 @@ def build_crypto_report(records, generated_at=None):
             sig_class = None
             overall = classification
 
+        quantum_vulnerable, detail = _quantum_exposure(
+            classification, quantum_vulnerable, detail, sig, sig_class)
         key_label = _key_label(key)
         report['total'] += 1
         if quantum_vulnerable:
