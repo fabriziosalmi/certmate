@@ -960,8 +960,9 @@ rebuild with the subject resolved at start — `client_ca_subject`, else the
 variables, a restart and a reset without `subject` applies them.
 
 `key_algorithm` is optional too, since API contract **2.65**: `rsa-4096`, `ecdsa-p256` or
-`ecdsa-p384`, the new CA's key. Omit it to rebuild with the key the instance was started
-with, `CERTMATE_CLIENT_CA_KEY_ALGORITHM` or else `rsa-4096`. A P-384 CA signs with SHA-384,
+`ecdsa-p384`, the new CA's key, and since **2.80** `ml-dsa-44`, `ml-dsa-65` or `ml-dsa-87`
+for a post-quantum root (see [post-quantum](./post-quantum.md)). Omit it to rebuild with the key the instance was started
+with, `CERTMATE_CLIENT_CA_KEY_ALGORITHM` or else `rsa-4096`. A P-384 CA signs with SHA-384, an ML-DSA CA with ML-DSA itself (no separate hash),
 every other with SHA-256. Anything else is refused with 400 before the CA is touched.
 
 **What it does.** Backs up the existing CA, generates a new one, and removes

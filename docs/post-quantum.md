@@ -8,7 +8,7 @@ There are three separate questions. Their answers differ:
 | | Today |
 | --- | --- |
 | [Key exchange](#key-exchange) on CertMate's own TLS connections | Hybrid post-quantum, in the Docker image |
-| [Certificates and signatures](#certificates-and-signatures) | Classical (RSA, ECDSA, Ed25519) |
+| [Certificates and signatures](#certificates-and-signatures) | Classical (RSA, ECDSA, Ed25519); the client certificate CA can have an ML-DSA root |
 | [Inventory](#inventory) of what you have deployed | Classifies classical algorithms as quantum-vulnerable |
 
 ## Key exchange
@@ -44,11 +44,14 @@ so it is less urgent than key exchange, and it is not yet possible on the public
   path, with staging targeted for late 2026 and production for 2027 (its post of 3 June
   2026). CertMate will follow when certbot supports it.
 - **CertMate's own CAs**: the ACME server's CA has an RSA 4096 root. The client
-  certificate CA has an RSA 4096 root by default, or an ECDSA P-256 or P-384 one chosen
-  with `CERTMATE_CLIENT_CA_KEY_ALGORITHM` when the CA is created
-  ([configuration](./configuration.md)). The cryptography library CertMate ships can sign ML-DSA certificates, CSRs and CRLs
-  (`tests/test_the_pinned_cryptography_speaks_ml_dsa.py`), but CertMate does not offer an
-  ML-DSA CA yet.
+  certificate CA has an RSA 4096 root by default, or an ECDSA P-256 or P-384 one, or an
+  ML-DSA-44, ML-DSA-65 or ML-DSA-87 one, chosen with `CERTMATE_CLIENT_CA_KEY_ALGORITHM` or
+  the reset's `key_algorithm` when the CA is created ([configuration](./configuration.md)).
+  An ML-DSA CA signs the client certificates and the CRL with ML-DSA, so a relying party
+  verifies them only with ML-DSA support (OpenSSL 3.5 or later). Every image build runs an
+  mTLS handshake with such a chain, CertMate's own code making the CA and both leaves, and
+  two controls that must refuse (`scripts/check_ml_dsa_client_ca.py`). The client
+  certificates themselves are still RSA or ECDSA (#1585).
 - **The audit trail** is signed with Ed25519, a classical algorithm.
 
 ## Inventory

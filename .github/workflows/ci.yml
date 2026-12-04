@@ -293,6 +293,17 @@ jobs:
             exit 1
           fi
 
+          # A client CA with an ML-DSA root (#1584) is useful only if the image's TLS stack
+          # verifies its chain. The runner's OpenSSL may predate ML-DSA, so the answer is
+          # measured here: CertMate's own code makes the CA and both leaves, and an mTLS
+          # handshake must succeed while two controls (each side trusting another CA) refuse.
+          docker cp scripts/check_ml_dsa_client_ca.py "$cid":/app/scripts/check_ml_dsa_client_ca.py
+          if ! docker exec "$cid" python /app/scripts/check_ml_dsa_client_ca.py; then
+            echo "::error::$req built an image in which an ML-DSA client CA chain does not verify in an mTLS handshake"
+            docker rm -f "$cid" >/dev/null 2>&1 || true
+            exit 1
+          fi
+
           docker rm -f "$cid" >/dev/null 2>&1 || true
           echo "::endgroup::"
         done
