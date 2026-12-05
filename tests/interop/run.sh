@@ -30,6 +30,23 @@
 # tls-alpn-01 as the challenge that validated the identifier, and the leaf must
 # name the identifier alone.
 #
+# With ACME_CA_KEY_ALGORITHM set (ml-dsa-65, say), the server is started with
+# CERTMATE_ACME_CA_KEY_ALGORITHM, so its root is made with that key (#1586), and
+# the root must have it. The pq_csr step then sends CSRs of its own, each from a
+# client container under its own name, answering http-01 itself:
+#
+# - lego with an RSA key, and with an ECDSA key, gets its certificate, which
+#   OpenSSL verifies against the root;
+# - certbot (the one in CertMate's image) with an ML-DSA-65 key gets one with
+#   that key, which OpenSSL verifies against the root;
+# - lego with an ML-DSA-65 key: the server issues, and lego 5.5.2 cannot read
+#   what it gets ("unsupported key type") and saves nothing. This check fails
+#   the day a lego release reads it, which is when docs/acme-server.md has to
+#   say so;
+# - acme.sh with an ML-DSA-65 key refuses the CSR itself ("Cannot read key
+#   length from CSR"), before it asks the server for anything; the same rule
+#   applies to it.
+#
 # The clients are pinned by digest, so a run measures this server against
 # the same lego and acme.sh each time: moving a digest is how a new client
 # release is measured. Each step also reports how many /acme/ requests it
@@ -37,8 +54,9 @@
 # to leave room for.
 #
 # Needs Docker, the images pinned below, and nothing on the host but bash.
-# Usage: tests/interop/run.sh [lego|acmesh|lego_ip|acmesh_ip|lego_tls|lego_tls_ip|acmesh_tls|acmesh_tls_ip ...]
-#        (default: all of them)
+# Usage: [ACME_CA_KEY_ALGORITHM=ml-dsa-65] tests/interop/run.sh \
+#            [lego|acmesh|lego_ip|acmesh_ip|lego_tls|lego_tls_ip|acmesh_tls|acmesh_tls_ip|pq_csr ...]
+#        (default: all of them but pq_csr)
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -69,7 +87,8 @@ stop() {
 trap stop EXIT
 stop
 mkdir -p "$WORK/certs" "$WORK/lego" "$WORK/acmesh" "$WORK/lego-ip" "$WORK/acmesh-ip" \
-    "$WORK/lego-tls" "$WORK/lego-tls-ip" "$WORK/acmesh-tls" "$WORK/acmesh-tls-ip"
+    "$WORK/lego-tls" "$WORK/lego-tls-ip" "$WORK/acmesh-tls" "$WORK/acmesh-tls-ip" \
+    "$WORK/pq" "$WORK/pq/lego-rsa" "$WORK/pq/lego-ecdsa" "$WORK/pq/lego-mldsa" "$WORK/pq/certbot-mldsa" "$WORK/pq/acmesh-mldsa"
 : > "$WORK/results.txt"
 docker network create --subnet "$SUBNET" "$NET" >/dev/null
 
@@ -121,7 +140,8 @@ print(secrets.token_urlsafe(32))
 PY
 )
 docker run -d --name certmate-interop --network "$NET" \
-    -e API_BEARER_TOKEN="$TOKEN" -e BEHIND_PROXY=true certmate:interop >/dev/null
+    -e API_BEARER_TOKEN="$TOKEN" -e BEHIND_PROXY=true \
+    -e CERTMATE_ACME_CA_KEY_ALGORITHM="${ACME_CA_KEY_ALGORITHM:-}" certmate:interop >/dev/null
 docker run -d --name acme-front --network "$NET" --network-alias acme.lab.internal \
     -v "$HERE/front.conf:/etc/nginx/nginx.conf:ro" -v "$WORK/certs:/certs:ro" "$NGINX_IMAGE" >/dev/null
 
@@ -524,6 +544,139 @@ run_acmesh_tls_ip() {
     acmesh_tls_leg "$ACMESH_TLS_IP" acmesh-tls-ip "an address" --ip "$ACMESH_TLS_IP"
     check check_ip_leaf acme.sh "$(found acmesh-tls-ip "$ACMESH_TLS_IP.cer")" "$ACMESH_TLS_IP"
 }
+
+root_key() {  # the ACME root's key: the one ACME_CA_KEY_ALGORITHM asked for, or RSA 4096
+    py "${ACME_CA_KEY_ALGORITHM:-rsa-4096}" <<'PY'
+import sys
+from cryptography import x509
+from cryptography.hazmat.primitives.asymmetric import ec, mldsa, rsa
+root = x509.load_pem_x509_certificate(open('/w/root.pem', 'rb').read())
+key = root.public_key()
+if isinstance(key, rsa.RSAPublicKey):
+    name = f'rsa-{key.key_size}'
+elif isinstance(key, ec.EllipticCurvePublicKey):
+    name = {'secp256r1': 'ecdsa-p256', 'secp384r1': 'ecdsa-p384'}.get(key.curve.name, key.curve.name)
+else:
+    name = next((n for n, c in (('ml-dsa-44', mldsa.MLDSA44PublicKey), ('ml-dsa-65', mldsa.MLDSA65PublicKey),
+                                 ('ml-dsa-87', mldsa.MLDSA87PublicKey)) if isinstance(key, c)), type(key).__name__)
+assert name == sys.argv[1], f'the ACME root has a {name} key, not {sys.argv[1]}'
+print(f'ACME root: {name}, signature {root.signature_algorithm_oid.dotted_string}')
+PY
+}
+
+pq_csrs() {  # one CSR per pq_csr leg, in $WORK/pq, each for its client's own name
+    py <<'PY'
+import os
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec, mldsa, rsa
+from cryptography.x509.oid import NameOID
+for leg, key in (('lego-rsa', rsa.generate_private_key(public_exponent=65537, key_size=2048)),
+                 ('lego-ecdsa', ec.generate_private_key(ec.SECP256R1())),
+                 ('lego-mldsa', mldsa.MLDSA65PrivateKey.generate()),
+                 ('certbot-mldsa', mldsa.MLDSA65PrivateKey.generate()),
+                 ('acmesh-mldsa', mldsa.MLDSA65PrivateKey.generate())):
+    name = f'pq-{leg}.lab.internal'
+    csr = (x509.CertificateSigningRequestBuilder()
+           .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, name)]))
+           .add_extension(x509.SubjectAlternativeName([x509.DNSName(name)]), critical=False)
+           .sign(key, None if isinstance(key, mldsa.MLDSA65PrivateKey) else hashes.SHA256()))
+    path = f'/w/pq/{leg}.csr'
+    open(path, 'wb').write(csr.public_bytes(serialization.Encoding.PEM))
+    os.chmod(path, 0o644)
+PY
+}
+
+check_pq_leaf() {  # $1 client, $2 leaf inside $WORK, $3 the key class it must have
+    py "$@" <<'PY'
+import subprocess, sys
+from cryptography import x509
+client, leaf_path, key_class = sys.argv[1], sys.argv[2].lstrip('/'), sys.argv[3]
+root = x509.load_pem_x509_certificate(open('/w/root.pem', 'rb').read())
+leaf = x509.load_pem_x509_certificates(open('/w/' + leaf_path, 'rb').read())[0]
+leaf.verify_directly_issued_by(root)
+from cryptography.hazmat.primitives.asymmetric import ec, mldsa, rsa
+expected = {'RSAPublicKey': rsa.RSAPublicKey, 'EllipticCurvePublicKey': ec.EllipticCurvePublicKey,
+            'MLDSA65PublicKey': mldsa.MLDSA65PublicKey}[key_class]
+assert isinstance(leaf.public_key(), expected), f'{client}: a {type(leaf.public_key()).__name__} key'
+# OpenSSL too (3.5 or later knows ML-DSA): what a TLS stack will check.
+verified = subprocess.run(['openssl', 'verify', '-CAfile', '/w/root.pem', '/w/' + leaf_path],
+                          capture_output=True, text=True)
+assert verified.returncode == 0, f'{client}: openssl verify: {verified.stdout}{verified.stderr}'
+print(f'{client} issued: {key_class} key, signature {leaf.signature_algorithm_oid.dotted_string}, '
+      f'chains to the ACME root (cryptography and openssl verify), serial={leaf.serial_number:x}')
+PY
+}
+
+issued_but_unread() {  # $1 the name, $2 lego's log: the server issued it, and lego 5.5.2 could not read it
+    api GET /api/acme/certificates > "$WORK/certificates.json"
+    py "$1" "$2" <<'PY'
+import json, sys
+name, log_path = sys.argv[1], sys.argv[2]
+issued = [c for c in json.load(open('/w/certificates.json'))['certificates'] if c['names'] == [name]]
+assert len(issued) == 1, f'the ACME server issued {len(issued)} certificates for {name}'
+log = open('/w/' + log_path).read()
+assert 'unsupported key type' in log, 'lego no longer says "unsupported key type": ' + log[-400:]
+print(f'lego: the server issued {name} ({issued[0]["serial"]}), and lego could not read it: unsupported key type')
+PY
+}
+
+refused_by_acmesh() {  # $1 the name, $2 acme.sh's log: it refused the CSR, and the server issued nothing for it
+    api GET /api/acme/certificates > "$WORK/certificates.json"
+    py "$1" "$2" <<'PY'
+import json, sys
+name, log_path = sys.argv[1], sys.argv[2]
+issued = [c for c in json.load(open('/w/certificates.json'))['certificates'] if name in c['names']]
+assert not issued, f'the ACME server issued {name}: acme.sh sent the CSR after all'
+log = open('/w/' + log_path).read()
+assert 'Cannot read key length from CSR' in log, 'acme.sh no longer refuses the CSR this way: ' + log[-400:]
+print(f'acme.sh refused the ML-DSA-65 CSR for {name} itself: Cannot read key length from CSR')
+PY
+}
+
+run_pq_csr() {
+    pq_csrs
+    lego_csr() {  # $1 leg: lego run with that leg's CSR, under that leg's name
+        docker run --rm --network "$NET" --network-alias "pq-$1.lab.internal" \
+            -e LEGO_CA_CERTIFICATES=/certs/front.pem -v "$WORK/certs:/certs:ro" -v "$WORK/pq:/pq:ro" \
+            -v "$WORK/pq/$1:/data" "$LEGO_IMAGE" run --server "$DIRECTORY" --path /data --log.format text \
+            --eab --eab.kid "$KID" --eab.hmac "$HMAC" --email ops@lab.internal --accept-tos \
+            --csr "/pq/$1.csr" --http --no-random-sleep
+    }
+    log "lego: an RSA CSR"
+    counted "lego with an RSA CSR" "$WORK/pq-lego-rsa.log" lego_csr lego-rsa
+    check check_pq_leaf "lego, RSA CSR," "$(found pq/lego-rsa pq-lego-rsa.lab.internal.crt)" RSAPublicKey
+    log "lego: an ECDSA CSR"
+    counted "lego with an ECDSA CSR" "$WORK/pq-lego-ecdsa.log" lego_csr lego-ecdsa
+    check check_pq_leaf "lego, ECDSA CSR," "$(found pq/lego-ecdsa pq-lego-ecdsa.lab.internal.crt)" EllipticCurvePublicKey
+    log "certbot: an ML-DSA-65 CSR"
+    # The image's own certbot, the one CertMate runs. --eab-hmac-key=: a key may begin with '-'.
+    counted "certbot with an ML-DSA-65 CSR" "$WORK/pq-certbot-mldsa.log" \
+        docker run --rm --user 0:0 --network "$NET" --network-alias pq-certbot-mldsa.lab.internal \
+            -e REQUESTS_CA_BUNDLE=/certs/front.pem -v "$WORK/certs:/certs:ro" -v "$WORK/pq:/pq" \
+            --entrypoint certbot certmate:interop certonly --non-interactive --agree-tos \
+            -m ops@lab.internal --no-eff-email --server "$DIRECTORY" --csr /pq/certbot-mldsa.csr --standalone \
+            --eab-kid="$KID" --eab-hmac-key="$HMAC" --config-dir /pq/certbot-mldsa/config \
+            --work-dir /pq/certbot-mldsa/work --logs-dir /pq/certbot-mldsa/logs \
+            --cert-path /pq/certbot-mldsa/cert.pem --chain-path /pq/certbot-mldsa/chain.pem \
+            --fullchain-path /pq/certbot-mldsa/fullchain.pem
+    check check_pq_leaf "certbot, ML-DSA-65 CSR," pq/certbot-mldsa/cert.pem MLDSA65PublicKey
+    log "lego: an ML-DSA-65 CSR"
+    counted "lego with an ML-DSA-65 CSR" "$WORK/pq-lego-mldsa.log" tolerated lego_csr lego-mldsa
+    check issued_but_unread pq-lego-mldsa.lab.internal pq-lego-mldsa.log
+    log "acme.sh: an ML-DSA-65 CSR"
+    acmesh_csr() {
+        docker run --rm --network "$NET" --network-alias pq-acmesh-mldsa.lab.internal \
+            -v "$WORK/certs:/certs:ro" -v "$WORK/pq:/pq:ro" -v "$WORK/pq/acmesh-mldsa:/acme.sh" "$ACMESH_IMAGE" "$@"
+    }
+    acmesh_csr --register-account --server "$DIRECTORY" --ca-bundle /certs/front.pem \
+        --eab-kid "$KID" --eab-hmac-key "$HMAC" -m ops@lab.internal > "$WORK/pq-acmesh-register.log" 2>&1
+    counted "acme.sh with an ML-DSA-65 CSR" "$WORK/pq-acmesh-mldsa.log" tolerated \
+        acmesh_csr --signcsr --csr /pq/acmesh-mldsa.csr --standalone --server "$DIRECTORY" --ca-bundle /certs/front.pem
+    check refused_by_acmesh pq-acmesh-mldsa.lab.internal pq-acmesh-mldsa.log
+}
+
+check root_key
 
 for client in $CLIENTS; do
     "run_$client"

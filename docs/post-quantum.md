@@ -54,8 +54,12 @@ so it is less urgent than key exchange, and it is not yet possible on the public
     support Merkle Tree Certificates, ACME profiles and ML-DSA, and default to ECDSA P-384
     and RSA 3072 keys. CertMate will offer Merkle Tree Certificates when certbot supports
     them (#1589).
-- **CertMate's own CAs**: the ACME server's CA has an RSA 4096 root. The client
-  certificate CA has an RSA 4096 root by default, or an ECDSA P-256 or P-384 one, or an
+- **CertMate's own CAs**: the ACME server's root and the client certificate CA's are
+  RSA 4096 by default. The ACME server's root can be ECDSA P-256 or P-384, or ML-DSA-44,
+  ML-DSA-65 or ML-DSA-87, chosen with `CERTMATE_ACME_CA_KEY_ALGORITHM` when the root is
+  created, and its CSRs may carry an ML-DSA key under any root; which ACME clients get such
+  a certificate is measured in [the ACME server's page](./acme-server.md#post-quantum-certificates).
+  The client certificate CA has an RSA 4096 root by default, or an ECDSA P-256 or P-384 one, or an
   ML-DSA-44, ML-DSA-65 or ML-DSA-87 one, chosen with `CERTMATE_CLIENT_CA_KEY_ALGORITHM` or
   the reset's `key_algorithm` when the CA is created ([configuration](./configuration.md)).
   An ML-DSA CA signs the client certificates and the CRL with ML-DSA, so a relying party

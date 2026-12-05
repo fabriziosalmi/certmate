@@ -1103,11 +1103,20 @@ def client_ca_key_algorithm_from_environment() -> str | None:
     empty is None (RSA 4096). Anything else outside PrivateCAGenerator.KEY_ALGORITHMS
     raises, naming the variable, so the instance stops before a key is written.
     """
-    value = (os.environ.get('CERTMATE_CLIENT_CA_KEY_ALGORITHM') or '').strip()
+    return checked_key_algorithm('CERTMATE_CLIENT_CA_KEY_ALGORITHM',
+                                 os.environ.get('CERTMATE_CLIENT_CA_KEY_ALGORITHM'))
+
+
+def checked_key_algorithm(variable: str, value: str | None) -> str | None:
+    """*value*, read from the environment *variable*, as a CA key: one of
+    PrivateCAGenerator.KEY_ALGORITHMS, None when unset or empty, and a ValueError naming
+    the variable for anything else. For the client CA's variable and the ACME server's
+    (CERTMATE_ACME_CA_KEY_ALGORITHM, #1586)."""
+    value = (value or '').strip()
     if not value:
         return None
     if value not in PrivateCAGenerator.KEY_ALGORITHMS:
-        raise ValueError(f"CERTMATE_CLIENT_CA_KEY_ALGORITHM must be one of "
+        raise ValueError(f"{variable} must be one of "
                          f"{list(PrivateCAGenerator.KEY_ALGORITHMS)}, got {value!r}")
     return value
 
