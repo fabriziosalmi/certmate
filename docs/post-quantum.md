@@ -59,10 +59,17 @@ so it is less urgent than key exchange, and it is not yet possible on the public
   ML-DSA-44, ML-DSA-65 or ML-DSA-87 one, chosen with `CERTMATE_CLIENT_CA_KEY_ALGORITHM` or
   the reset's `key_algorithm` when the CA is created ([configuration](./configuration.md)).
   An ML-DSA CA signs the client certificates and the CRL with ML-DSA, so a relying party
-  verifies them only with ML-DSA support (OpenSSL 3.5 or later). Every image build runs an
-  mTLS handshake with such a chain, CertMate's own code making the CA and both leaves, and
-  two controls that must refuse (`scripts/check_ml_dsa_client_ca.py`). The client
-  certificates themselves are still RSA or ECDSA (#1585).
+  verifies them only with ML-DSA support (OpenSSL 3.5 or later).
+- **Client certificates with an ML-DSA key**: a device that makes its own ML-DSA-44, 65 or 87
+  key and sends a CSR gets a client certificate for it, from any client CA, with the
+  `digitalSignature` key usage alone; its record names the key (`key_type` `ml-dsa-65`, for
+  example). Under an ML-DSA CA, both signatures the client side contributes are ML-DSA: the
+  CA's on the certificate and the device's in the handshake. CertMate does not generate an
+  ML-DSA key itself: PKCS#12, the format of the `.pfx` download, refuses one in the
+  cryptography library CertMate uses (50.0.2, and 51.0.1 as well). Every image build runs
+  two mTLS handshakes against an ML-DSA CA, one with an ECDSA client key and one with an
+  ML-DSA client key brought by a CSR, CertMate's own code issuing every certificate, each
+  with two controls that must refuse (`scripts/check_ml_dsa_client_ca.py`).
 - **The audit trail** is signed with Ed25519, a classical algorithm.
 
 ## Inventory
