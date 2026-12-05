@@ -9,7 +9,7 @@ There are three separate questions. Their answers differ:
 | --- | --- |
 | [Key exchange](#key-exchange) on CertMate's own TLS connections | Hybrid post-quantum, in the Docker image |
 | [Certificates and signatures](#certificates-and-signatures) | Classical (RSA, ECDSA, Ed25519); the client certificate CA can have an ML-DSA root |
-| [Inventory](#inventory) of what you have deployed | Classifies classical algorithms as quantum-vulnerable |
+| [Inventory](#inventory) of what you have deployed | Classifies classical algorithms as quantum-vulnerable, and ML-DSA as post-quantum |
 
 ## Key exchange
 
@@ -62,8 +62,11 @@ classifies every managed and discovered certificate:
 - RSA, ECDSA and EdDSA keys are flagged as quantum-vulnerable. NIST IR 8547 (Final, October
   2026) deprecates them after 2030 and disallows them after 2035.
 - A key algorithm the report does not recognise is counted apart, as not known
-  (`quantum_vulnerability_unknown`), and never as quantum-safe. An ML-DSA certificate found
-  by discovery is in that count today, because the probe does not name ML-DSA yet.
+  (`quantum_vulnerability_unknown`), and never as quantum-safe.
+- ML-DSA-44, ML-DSA-65 and ML-DSA-87 keys and signatures are classified as post-quantum
+  (`pqc`). A certificate counts as quantum-safe only when its key and the signature on it are
+  both ML-DSA. An ML-DSA key signed by an RSA or ECDSA CA, or an RSA or ECDSA key signed by an
+  ML-DSA CA, is quantum-vulnerable, and the asset's `detail` says which part is classical.
 - Whether a stored private key belongs to its certificate is checked by comparing the public
   keys' bytes, which works for every algorithm, ML-DSA included.
 

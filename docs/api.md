@@ -2676,7 +2676,11 @@ inventory, not a recommendation engine: it counts what is deployed and says
 what is behind. Add `?format=csv` for the per-asset table.
 
 `quantum_vulnerable` counts the certificates whose key algorithm is quantum-vulnerable
-(RSA, ECDSA, EdDSA, DSA). Since API contract **2.63**, a certificate whose key algorithm
+(RSA, ECDSA, EdDSA, DSA). Since API contract **2.81**, ML-DSA keys and signatures are
+classified `pqc`, and a certificate with an ML-DSA key is quantum-vulnerable when a classical
+algorithm signed it (its `detail` names the classical part), not known when its signature is
+missing or not recognised, and safe only when the signature is ML-DSA too; before, an
+ML-DSA certificate was counted in `quantum_vulnerability_unknown`. Since API contract **2.63**, a certificate whose key algorithm
 the report does not recognise is counted in `quantum_vulnerability_unknown` instead, and
 its asset's `quantum_vulnerable` is `null` ("not known"), where it was `false`; the CSV
 says `unknown`. The deprecation notes cite NIST IR 8547 (Final, October 2026): RSA,

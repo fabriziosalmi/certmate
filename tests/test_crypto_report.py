@@ -64,10 +64,11 @@ def test_dsa_weak():
     assert a['key_classification'] == CLASS_WEAK
 
 
-@pytest.mark.parametrize('key_type', ['Frobnicate', 'ML-DSA-65', 'Unknown'])
+@pytest.mark.parametrize('key_type', ['Frobnicate', 'SLH-DSA-SHA2-128s', 'Unknown'])
 def test_an_algorithm_the_table_does_not_know_is_not_called_quantum_safe(key_type):
     """It was `False`, which reads as safe and was counted as safe. 'Unknown' is what the
-    probe answers today for an ML-DSA certificate; ML-DSA-65 is what it will name."""
+    probe answers for a key it cannot name; SLH-DSA is post-quantum but not in the table yet.
+    ML-DSA is, since #1587: tests/test_the_report_names_ml_dsa.py."""
     a = _one(_rec('a', {'type': key_type}, 'sha256'))
     assert a['key_classification'] == CLASS_UNKNOWN
     assert a['quantum_vulnerable'] is None
