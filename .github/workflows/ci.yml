@@ -709,12 +709,23 @@ jobs:
         INTEROP_WORK: ${{ runner.temp }}/interop
       run: tests/interop/run.sh
 
+    # The same server with an ML-DSA-65 root (#1586): lego and acme.sh with their
+    # own keys, then RSA and ML-DSA-65 CSRs from lego and certbot (pq_csr).
+    - name: lego, acme.sh and certbot against an ML-DSA root
+      if: steps.scope.outputs.acme == 'true'
+      env:
+        INTEROP_WORK: ${{ runner.temp }}/interop-ml-dsa
+        ACME_CA_KEY_ALGORITHM: ml-dsa-65
+      run: tests/interop/run.sh lego acmesh pq_csr
+
     - name: Keep the results
       if: always() && steps.scope.outputs.acme == 'true'
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
       with:
         name: acme-interop
-        path: ${{ runner.temp }}/interop/results.txt
+        path: |
+          ${{ runner.temp }}/interop/results.txt
+          ${{ runner.temp }}/interop-ml-dsa/results.txt
         retention-days: 30
 
   # A red scheduled run is read by nobody: it notifies whoever last edited the
