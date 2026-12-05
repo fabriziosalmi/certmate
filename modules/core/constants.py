@@ -952,6 +952,15 @@ METADATA_SCHEMA_VERSION = 1
 #                                   certificate was counted as not known, and
 #                                   every certificate of another algorithm reads
 #                                   as before.
+#                                   2.82, MINOR: a client certificate whose key is
+#                                   ML-DSA, which only a CSR brings, has key_type
+#                                   ml-dsa-44, ml-dsa-65 or ml-dsa-87 in its
+#                                   record, where it was null (#1585); and the
+#                                   pfx download of a CSR-issued certificate says
+#                                   CertMate holds no private key for it, where it
+#                                   said "not found", still 404. MINOR, as 2.63: a
+#                                   new value where null stood, and no status
+#                                   changes.
 #
 # Bump the MINOR when the surface grows in a way a caller can ignore: a new
 # endpoint, a new field on a response, a new optional request field. Bump the
@@ -977,7 +986,7 @@ METADATA_SCHEMA_VERSION = 1
 # snapshot lists these), a route with no 2xx answer (listed with its reason), the
 # dashboard's /api/web/ calls, or a change of MEANING with the structure
 # unchanged: for those, read the rule and move the number yourself.
-API_CONTRACT_VERSION = '2.81'
+API_CONTRACT_VERSION = '2.82'
 
 # Protocols the deployment probe can speak. A domain fact, not an API one: the
 # service validates against it and modules/api/tls_probe drives it (#672 — it

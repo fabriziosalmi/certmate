@@ -90,6 +90,11 @@ recorded is renewed with the kind of key its certificate has. An ECDSA
 certificate carries the `digitalSignature` key usage alone: `keyEncipherment`
 is an RSA operation.
 
+CertMate does not generate an ML-DSA key. A certificate issued from a CSR has
+the device's key, and an ML-DSA key there (ML-DSA-44, 65 or 87) is accepted and
+named in the record as `ml-dsa-44`, `ml-dsa-65` or `ml-dsa-87`, with the
+`digitalSignature` key usage alone ([post-quantum](./post-quantum.md)).
+
 With a CSR (`generate_key` false) the key is the device's, and a key option
 beside it is refused with 400. EAP-TLS in WPA3-Enterprise 192-bit mode, for
 example, needs ECDSA P-384 or RSA 3072 and up.

@@ -1018,7 +1018,10 @@ Create a new client certificate.
   `elliptic_curve` (`secp256r1`, `secp384r1`) for ECDSA. Left out, the
   `client_cert_key_type` setting applies, RSA 2048 by default. Refused with 400
   beside a `csr`. A renewal keeps the kind of key
-  ([Configuration](./configuration.md#the-key-of-a-client-certificate)).
+  ([Configuration](./configuration.md#the-key-of-a-client-certificate)). CertMate does not
+  generate an ML-DSA key; a `csr` may carry one. Since API contract **2.82**, the record of
+  a certificate whose key is ML-DSA has `key_type` `ml-dsa-44`, `ml-dsa-65` or `ml-dsa-87`,
+  with `key_size` and `elliptic_curve` null; before, all three were null.
 
 Left out or left blank, each of these four takes its default, and so does a
 CSV batch row that leaves its column out or empty. A renewal does not: it
@@ -1326,6 +1329,9 @@ Download certificate, private key, or CSR file.
 **Parameters**:
 - `identifier` - Certificate ID
 - `type` - File type: `crt`, `key`, `csr`, or `pfx` (encrypted PKCS#12; requires a PFX password set in Settings, operator role)
+
+A certificate issued from a CSR has no private key in CertMate, so its `key` and `pfx`
+answer 404. For `pfx` the message says so, where it said "Client certificate not found".
 
 **Response** (200 OK):
 - Content-Type: `application/octet-stream`
