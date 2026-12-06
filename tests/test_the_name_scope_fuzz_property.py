@@ -13,6 +13,7 @@ code is as it was before #1572, and the check has to fail on every regression in
 """
 import importlib.util
 import pathlib
+import re
 
 import pytest
 
@@ -95,5 +96,5 @@ def test_a_scope_check_that_accepts_everything_is_caught(monkeypatch):
     """The oracle judges the issued name itself: were it to ask the scope check again,
     a check that accepted every name would agree with itself and nothing would fail."""
     monkeypatch.setattr(auth.AuthManager, 'domain_matches_scope', staticmethod(lambda domain, scope: True))
-    with pytest.raises(AssertionError, match="issued as 'other.example'"):
+    with pytest.raises(AssertionError, match=re.escape("issued as 'other.example'")):
         harness.check('other.example')
