@@ -47,7 +47,7 @@ PYTHON_MINOR = (3, 12)
 BASELINE: dict[str, int] = {
     'modules/api/resource_context.py': 1, 'modules/api/resources_health.py': 3, 'modules/core/audit.py': 1,
     'modules/core/audit_chain.py': 1, 'modules/core/audit_signing.py': 8, 'modules/core/audit_verify.py': 1,
-    'modules/core/ca_manager.py': 5, 'modules/core/cert_probe.py': 1, 'modules/core/certificates.py': 6,
+    'modules/core/ca_manager.py': 5, 'modules/core/certificates.py': 6,
     'modules/core/client_certificates.py': 10, 'modules/core/csr_handler.py':
     3, 'modules/core/dns_strategies.py': 1, 'modules/core/events.py': 5, 'modules/core/key_formats.py': 2,
     'modules/core/metrics.py': 10, 'modules/core/notifier.py': 3, 'modules/core/private_ca.py': 14,
