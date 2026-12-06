@@ -73,7 +73,8 @@ TOOL_PAIRS = [('requirements-build.txt', 'requirements-build.lock'),
               ('requirements-galaxy.txt', 'requirements-galaxy.lock'),
               ('requirements-test.txt', 'requirements-test.lock'),
               ('requirements-storage-live.txt', 'requirements-storage-live.lock'),
-              ('requirements-publish.txt', 'requirements-publish.lock')]
+              ('requirements-publish.txt', 'requirements-publish.lock'),
+              ('requirements-fuzz.txt', 'requirements-fuzz.lock')]
 
 
 @pytest.mark.parametrize('source,lock', [*PAIRS, *TOOL_PAIRS])
@@ -115,7 +116,7 @@ def test_every_line_in_the_lock_is_an_exact_pin_or_its_hash(source, lock):
 @pytest.mark.parametrize('lock', ['requirements.lock', 'requirements-minimal.lock', 'requirements-build.lock',
                                   'requirements-lint.lock', 'requirements-galaxy.lock',
                                   'requirements-test.lock', 'requirements-storage-live.lock',
-                                  'requirements-publish.lock'])
+                                  'requirements-publish.lock', 'requirements-fuzz.lock'])
 def test_every_pin_in_the_lock_is_hashed(lock):
     """The image installs these with --require-hashes, which refuses the whole
     file for one unhashed line. Said here, with the package's name, rather

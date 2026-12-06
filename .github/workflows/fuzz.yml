@@ -1,0 +1,67 @@
+name: Fuzz
+
+# Atheris on the rule behind GHSA-rgmr-28xv-x42h: a name in an API key's scope is issued as
+# a name in that scope (fuzz/name_scope.py). Nightly for 15 minutes, and for 2 minutes on a
+# pull request that touches the code the rule lives in.
+#
+# The repository is public, and so are this workflow's logs and artifacts. A finding is a
+# vulnerability nobody has reported yet, so fuzz/run_silently.sh prints nothing the fuzzer
+# says: a finding is encrypted with age to the maintainer's key (fuzz/crash-recipient.txt)
+# and uploaded as the artifact fuzz-finding, and the job fails with a sentence that names
+# no input. GitHub tells the maintainer when a scheduled run fails. No issue is opened.
+on:
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'fuzz/**'
+      - '.github/workflows/fuzz.yml'
+      - 'requirements-fuzz.lock'
+      - 'modules/core/auth.py'
+      - 'modules/core/cert_service.py'
+      - 'modules/core/utils.py'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fuzz-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  name-scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      with:
+        persist-credentials: false
+
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v5
+      with:
+        python-version: '3.12'
+
+    - name: Install dependencies
+      run: |
+        python -m pip install --require-hashes -r requirements-build.lock
+        pip install --require-hashes -r requirements.lock -r requirements-fuzz.lock
+        sudo apt-get update -qq
+        sudo apt-get install -y -qq age
+
+    - name: Fuzz the name scope rule
+      env:
+        SECONDS_TO_RUN: ${{ github.event_name == 'pull_request' && '120' || '900' }}
+      run: bash fuzz/run_silently.sh "$SECONDS_TO_RUN" fuzz/crash-recipient.txt "$RUNNER_TEMP/fuzz-finding.age"
+
+    - name: Keep the encrypted finding
+      if: failure()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      with:
+        name: fuzz-finding
+        path: ${{ runner.temp }}/fuzz-finding.age
+        if-no-files-found: ignore
+        retention-days: 30
