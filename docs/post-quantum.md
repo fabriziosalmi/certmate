@@ -8,7 +8,7 @@ There are three separate questions. Their answers differ:
 | | Today |
 | --- | --- |
 | [Key exchange](#key-exchange) on CertMate's own TLS connections | Hybrid post-quantum, in the Docker image |
-| [Certificates and signatures](#certificates-and-signatures) | Classical (RSA, ECDSA, Ed25519); the client certificate CA can have an ML-DSA root |
+| [Certificates and signatures](#certificates-and-signatures) | Classical (RSA, ECDSA, Ed25519); CertMate's own CAs, the ACME server and the client certificate CA, can have an ML-DSA root |
 | [Inventory](#inventory) of what you have deployed | Classifies classical algorithms as quantum-vulnerable, and ML-DSA as post-quantum |
 
 ## Key exchange
