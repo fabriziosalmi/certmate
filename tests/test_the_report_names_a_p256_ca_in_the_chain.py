@@ -177,6 +177,23 @@ def test_a_leaf_alone_does_not_erase_the_chain_already_known(tmp_path):
     assert [e['subject_cn'] for e in record['chain_cas']] == ['Test Issuing CA', 'Test Root']
 
 
+@pytest.mark.parametrize('stored', ['{not json', '{"a": 1}', '[]'], ids=['unreadable', 'not-a-list', 'empty'])
+def test_a_stored_chain_that_is_not_a_list_of_cas_reads_as_no_chain_seen(tmp_path, stored):
+    """A row written by hand or cut short is a chain nobody saw: the report says it does
+    not know, rather than failing or calling the certificate clean."""
+    inventory = CertInventory(tmp_path)
+    leaf, _, _, _ = _chain(ec.SECP256R1())
+    described = parse_certificate(leaf.public_bytes(serialization.Encoding.DER))['certificate']
+    fingerprint = inventory.record_certificate(described, source='issued', managed=True)
+    with sqlite3.connect(tmp_path / 'inventory' / 'inventory.db') as conn:
+        conn.execute('UPDATE certificates SET chain_cas = ? WHERE fingerprint = ?', (stored, fingerprint))
+
+    [record] = inventory.list_all()
+    assert record['chain_cas'] is None
+    report = build_crypto_report([record])
+    assert report['chrome_p256_ca'] == 0 and report['chrome_p256_ca_unknown'] == 1
+
+
 def test_a_probe_result_keeps_the_cas_above_the_leaf_and_only_when_the_chain_was_read(tmp_path):
     inventory = CertInventory(tmp_path)
     leaf, inter, _root, _ = _chain(ec.SECP256R1())
