@@ -20,14 +20,26 @@ suite skips it. What runs everywhere is the offline half: the shape of the URLs
 and the fact that a dead one cannot come back unnoticed.
 """
 import json
+import ssl
 import time
 import re
 import urllib.error
 import urllib.request
 
+import certifi
 import pytest
 
 from modules.core.ca_manager import CAManager  # noqa: E402
+
+# The trust store CertMate itself reaches a CA with. certbot, the `acme`
+# library, the CA test endpoint and ARI all go through `requests`, which
+# verifies against certifi. A bare `urlopen` verifies against OpenSSL's default
+# store instead, and on macOS that is /private/etc/ssl/cert.pem: it lacked
+# "SSL.com TLS RSA Root CA 2022" when acme.ssl.com moved under it on
+# 2026-12-03, and the release gate went red for a CA CertMate reaches fine
+# (#1601). Checking against the store the product does not use proves nothing
+# about the product.
+CA_TLS = ssl.create_default_context(cafile=certifi.where())
 
 # Deliberately NO module-level `unit` mark. Marks are additive, so one here
 # would put the network tests into `make test-unit` — an offline suite that
@@ -50,7 +62,7 @@ def _network_is_reachable():
                 urllib.request.Request(
                     "https://acme-v02.api.letsencrypt.org/directory",
                     headers={"User-Agent": "certmate-ca-check"}),
-                timeout=15).close()
+                timeout=15, context=CA_TLS).close()
             _network_is_reachable._result = True
         except Exception:
             _network_is_reachable._result = False
@@ -135,7 +147,7 @@ def test_every_ca_serves_a_real_acme_directory(key, field, url):
     error = None
     for attempt in range(3):
         try:
-            with urllib.request.urlopen(request, timeout=30) as response:
+            with urllib.request.urlopen(request, timeout=30, context=CA_TLS) as response:
                 status = response.status
                 # Read to EOF, capped. 4096 bytes truncated mid-object on any
                 # directory larger than that, so a healthy CA would have failed
@@ -200,7 +212,7 @@ def test_no_ca_demands_eab_without_the_registry_knowing():
         request = urllib.request.Request(
             url, headers={"User-Agent": "certmate-ca-check"})
         try:
-            with urllib.request.urlopen(request, timeout=30) as response:
+            with urllib.request.urlopen(request, timeout=30, context=CA_TLS) as response:
                 directory = json.loads(
                     response.read(1024 * 1024).decode("utf-8", "replace"))
         except Exception:
