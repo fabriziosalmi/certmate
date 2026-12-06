@@ -35,7 +35,6 @@ DOCKER_IMAGE := certmate
 DOCKER_TAG := dev
 
 # Pinned the way ci.yml pins them. flake8 is pinned in requirements-test.txt.
-BANDIT_VERSION := 1.9.4
 
 # The flake8 selection CI enforces: syntax errors and undefined names (E9, F63,
 # F7, F82) and the bug classes that are clean today and must stay clean (#428).
@@ -104,14 +103,15 @@ setup: $(VENV)/bin/activate install-dev
 	@echo "   source .venv/bin/activate"
 
 # The locked set is what the image and the installer run, installed with its
-# hashes; the test requirements go on top constrained by the lock's pins without
-# hashes (requirements.constraints), so a test dependency cannot move a runtime
-# pin, the same way the Dockerfile layers the extras (#686).
+# hashes together with the test requirements from requirements-test.lock, which is
+# constrained by it, so a test dependency cannot move a runtime pin (#686). Then
+# the two clients editable, which have no file to hash, and flake8 and bandit from
+# requirements-lint.lock: the sequence of CI's locked jobs.
 install-dev: $(VENV)/bin/activate
 	$(PIP) install --require-hashes -r requirements-build.lock
-	$(PIP) install --require-hashes -r requirements.lock
-	$(PIP) install -c requirements.constraints -r requirements-test.txt
-	$(PIP) install bandit==$(BANDIT_VERSION)
+	$(PIP) install --require-hashes -r requirements.lock -r requirements-test.lock
+	$(PIP) install --no-deps --no-build-isolation -e ./clients/certmate-sdk -e ./clients/certmate-cli
+	$(PIP) install --require-hashes -r requirements-lint.lock
 
 # ── Run ────────────────────────────────────────────────────────────────
 
