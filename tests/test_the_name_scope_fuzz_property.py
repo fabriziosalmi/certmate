@@ -89,3 +89,11 @@ def test_the_oracle_is_not_the_function_under_test():
 def test_the_dictionary_is_quoted_tokens():
     lines = [line for line in (FUZZ / 'name_scope.dict').read_text(encoding='utf-8').splitlines() if line.strip()]
     assert lines and all(line.startswith('"') and line.endswith('"') for line in lines)
+
+
+def test_a_scope_check_that_accepts_everything_is_caught(monkeypatch):
+    """The oracle judges the issued name itself: were it to ask the scope check again,
+    a check that accepted every name would agree with itself and nothing would fail."""
+    monkeypatch.setattr(auth.AuthManager, 'domain_matches_scope', staticmethod(lambda domain, scope: True))
+    with pytest.raises(AssertionError, match="issued as 'other.example'"):
+        harness.check('other.example')
