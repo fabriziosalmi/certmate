@@ -4,6 +4,10 @@ One file per release, in [docs/releases/](docs/releases/). This page is
 generated from them by `scripts/build_release_index.py`; edit the release file,
 not this list.
 
+## v2.61.1 (the image ships filelock 4.3.2, which fixes the 30 advisories published against 4.2.4)
+
+[Read the notes](docs/releases/v2.61.1.md)
+
 ## v2.61.0 (CertMate's own CAs can sign with ML-DSA, and the readiness report calls a certificate quantum-safe only when its key and its signature both are)
 
 [Read the notes](docs/releases/v2.61.0.md)
