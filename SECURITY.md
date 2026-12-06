@@ -459,7 +459,15 @@ have no hashes at all, because the alternatives were a lock per extras
 combination or a half-hashed install whose errors name the wrong cause and get
 routed around. The `.constraints` file avoids both: each pip invocation in the
 build is either fully hashed (the build tools, the lock) or not hashed at all
-(the extras), never mixed. CI installs the test requirements the same way.
+(the extras), never mixed. CI installs the test requirements from a lock of their own,
+`requirements-test.lock`, resolved under `requirements.constraints` and installed with the main
+lock in one hashed pip command; the storage-live job uses `requirements-storage-live.lock` (the
+test set and the Vault and Infisical backends, x86_64 only), and the PyPI publish job builds and
+uploads the clients with `requirements-publish.lock`, building without isolation so the backend
+is hashed too. The two clients have no file to hash and are installed after the lock with
+`--no-deps`. The one CI install that floats on purpose is the `test` job in `ci.yml`, which
+installs `requirements.txt` as `docs/installation.md` documents it, so a release upstream that
+breaks that path is noticed.
 
 **Two reasons once given here, measured and withdrawn.** "Two architectures
 resolving different binary wheels": for `requirements.txt` and

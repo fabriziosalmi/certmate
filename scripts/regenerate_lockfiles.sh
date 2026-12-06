@@ -90,7 +90,11 @@ resolve() {
             exit 1
         fi
     done
-    echo "  both architectures resolve identically, hashes included"
+    if [ "$first" = "$(echo "$PLATFORMS" | awk '{print $NF}')" ]; then
+        echo "  resolved for $first only"
+    else
+        echo "  both architectures resolve identically, hashes included"
+    fi
 }
 
 for req in requirements.txt requirements-minimal.txt; do
@@ -110,6 +114,36 @@ echo "=== requirements-build.txt -> requirements-build.lock ==="
 resolve requirements-build.txt requirements-build.lock -c requirements.constraints
 python3 scripts/lockfile.py write requirements-build.txt "$WORK/$first.txt" requirements-build.lock
 
+# The test requirements, for the jobs that run tests on the locked set: typecheck, the UI and
+# real-certificate jobs on the self-hosted host, and the live jobs (CA endpoints, wiki, storage,
+# acme-dns). Constrained by the main lock, so a package both need is the version the image ships,
+# and the two install in one hashed pip command. The `-e` lines for the two clients have no file
+# to hash: uv resolves them for their dependencies, and the lock leaves them out; the jobs
+# install the clients after the lock with --no-deps --no-build-isolation.
+echo
+echo "=== requirements-test.txt -> requirements-test.lock ==="
+resolve requirements-test.txt requirements-test.lock -c requirements.constraints
+python3 scripts/lockfile.py write requirements-test.txt "$WORK/$first.txt" requirements-test.lock
+
+# The storage-live job: the test requirements and the two optional backends it runs against.
+# x86_64 only, the hosted runner it runs on: the Infisical SDK is a compiled core, and the
+# release it is pinned to has no aarch64 Linux wheel, so one lock cannot speak for both.
+echo
+echo "=== requirements-storage-live.txt -> requirements-storage-live.lock (x86_64 only) ==="
+ALL_PLATFORMS="$PLATFORMS"
+PLATFORMS="x86_64-manylinux_2_28"
+resolve requirements-storage-live.txt requirements-storage-live.lock -c requirements.constraints
+python3 scripts/lockfile.py write requirements-storage-live.txt "$WORK/$first.txt" requirements-storage-live.lock
+PLATFORMS="$ALL_PLATFORMS"
+
+# What publish-clients.yml builds and uploads the clients to PyPI with: build, twine and the
+# backend, since the job builds with --no-isolation. Not constrained by the main lock: that job
+# installs nothing else.
+echo
+echo "=== requirements-publish.txt -> requirements-publish.lock ==="
+resolve requirements-publish.txt requirements-publish.lock
+python3 scripts/lockfile.py write requirements-publish.txt "$WORK/$first.txt" requirements-publish.lock
+
 # Tools CI runs outside the image: flake8 for the lint job, and ansible-core in
 # the job that publishes to Galaxy with the Galaxy API key. Locked with hashes
 # for the same reason as the image: the version alone does not say which file.
@@ -127,7 +161,13 @@ for req in requirements-lint.txt requirements-galaxy.txt; do
     if [ "$req" = requirements-galaxy.txt ]; then PYTHON_VERSION="$GALAXY_PYTHON_VERSION"; fi
     echo
     echo "=== $req -> $lock (Python $PYTHON_VERSION) ==="
-    resolve "$req" "$lock"
+    # The lint lock is installed into the test environments (flake8, bandit), so a package it
+    # shares with the image (PyYAML) is held to the image's version.
+    if [ "$req" = requirements-lint.txt ]; then
+        resolve "$req" "$lock" -c requirements.constraints
+    else
+        resolve "$req" "$lock"
+    fi
     python3 scripts/lockfile.py write "$req" "$WORK/$first.txt" "$lock"
     PYTHON_VERSION="$IMAGE_PYTHON_VERSION"
 done
@@ -138,4 +178,7 @@ python3 scripts/lockfile.py check \
     requirements-minimal.txt:requirements-minimal.lock \
     requirements-build.txt:requirements-build.lock \
     requirements-lint.txt:requirements-lint.lock \
-    requirements-galaxy.txt:requirements-galaxy.lock
+    requirements-galaxy.txt:requirements-galaxy.lock \
+    requirements-test.txt:requirements-test.lock \
+    requirements-storage-live.txt:requirements-storage-live.lock \
+    requirements-publish.txt:requirements-publish.lock
