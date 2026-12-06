@@ -53,7 +53,7 @@ import urllib.request
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import (
-    dsa, ec, ed448, ed25519, rsa,
+    dsa, ec, ed448, ed25519, mldsa, rsa,
 )
 from cryptography.x509.oid import ExtensionOID, NameOID
 
@@ -380,6 +380,15 @@ def _detail(message, via):
     return f'{message} (via proxy {via})' if via else message
 
 
+# ML-DSA public key classes and the names the crypto report classifies (#1587). The names are
+# the ones cryptography gives the signature OIDs (RFC 9881), so a key and a signature read alike.
+_ML_DSA_PUBLIC_KEYS = (
+    (mldsa.MLDSA44PublicKey, 'ML-DSA-44'),
+    (mldsa.MLDSA65PublicKey, 'ML-DSA-65'),
+    (mldsa.MLDSA87PublicKey, 'ML-DSA-87'),
+)
+
+
 def _public_key_info(cert):
     """Describe the certificate's public key: {type, size, curve}."""
     pub = cert.public_key()
@@ -394,6 +403,10 @@ def _public_key_info(cert):
         return {'type': 'Ed448', 'size': 448, 'curve': None}
     if isinstance(pub, dsa.DSAPublicKey):
         return {'type': 'DSA', 'size': pub.key_size, 'curve': None}
+    for ml_dsa_class, name in _ML_DSA_PUBLIC_KEYS:
+        if isinstance(pub, ml_dsa_class):
+            # The parameter set is the name; an ML-DSA key has no size in bits (FIPS 204).
+            return {'type': name, 'size': None, 'curve': None}
     return {'type': 'Unknown', 'size': None, 'curve': None}
 
 

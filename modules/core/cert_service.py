@@ -157,6 +157,24 @@ def _name_apart(name, domain, ip_identifier):
     return normalized
 
 
+def _as_issued(san_domains):
+    """*san_domains* with each entry that is issued as another name replaced by
+    that name.
+
+    Issuance uses what `validate_domain` returns, and for a URL that is its
+    host. An entry that differs from its name only in case, spaces or a final
+    dot is kept as it was written, since every check reads it as that name and
+    an answer quotes it back; one `validate_domain` refuses is kept too, for
+    issuance to refuse with its own message. The scope check matches bare names
+    only, so meanwhile neither can be in a scope its name is not in.
+    """
+    names = []
+    for san in san_domains:
+        ok, name = validate_domain(san) if isinstance(san, str) else (False, None)
+        names.append(name if ok and _name_key(san) != name else san)
+    return names
+
+
 class CertificateService:
     """Owns create/renew orchestration on top of ``CertificateManager``."""
 
@@ -383,6 +401,10 @@ class CertificateService:
                 f'Too many san_domains: {len(san_domains)}. A certificate can '
                 f'carry at most {MAX_SAN_DOMAINS} names, including the primary '
                 f'domain.')
+        # From here on a SAN is the name it will be issued as, for the same
+        # reason the primary is: the scope check, the guard on external names
+        # and the issuance must not read one entry as two different names.
+        san_domains = _as_issued(san_domains)
 
         # A CSR is signed over its own subject and SANs, and carries its own
         # public key. A request that also names SANs or a key shape is asking
@@ -1278,6 +1300,9 @@ class CertificateService:
             san_domains = metadata.get('san_domains') or []
         if not isinstance(san_domains, list):
             raise ValueError('Invalid san_domains format')
+        # The name it will be issued as, as in prepare_create. Inherited names
+        # too: a record restored or edited by hand may hold any entry.
+        san_domains = _as_issued(san_domains)
         if dns_provider is None:
             dns_provider = metadata.get('dns_provider')
         if account_id is None:

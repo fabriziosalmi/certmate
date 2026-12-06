@@ -129,6 +129,15 @@ def test_the_worker_count_is_configurable_and_clamped(monkeypatch):
     assert EventBus()._worker_count == DEFAULT_DISPATCH_WORKERS
 
 
+def test_an_app_the_suite_creates_starts_one_worker(monkeypatch):
+    """Four for each app is past what macOS gives one process: see
+    `_one_event_worker_per_app` in conftest."""
+    assert EventBus()._worker_count == 1
+
+    monkeypatch.delenv('CERTMATE_EVENT_WORKERS')
+    assert EventBus()._worker_count == DEFAULT_DISPATCH_WORKERS
+
+
 def test_a_bus_with_no_listeners_starts_no_threads():
     """Most of the test suite builds one of these. A pool that materialises
     on construction would put four idle threads behind every app.

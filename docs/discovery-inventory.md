@@ -309,10 +309,12 @@ algorithms and **unknown** for anything it does not recognise, flagging everythi
 quantum-vulnerable. It maps legacy assets against published deprecation guidance
 (informational): NIST IR 8547 (Final, October 2026) deprecates RSA, ECDSA and EdDSA
 after 2030 and disallows them after 2035. An algorithm the report does not recognise
-is counted as such (`quantum_vulnerability_unknown`), never as quantum-safe. See also
+is counted as such (`quantum_vulnerability_unknown`), never as quantum-safe. ML-DSA keys and
+signatures are **pqc**; a certificate is quantum-safe only when its key and its signature both
+are, and a mixed one is flagged with the classical part named in its `detail`. See also
 [Compliance](./compliance.md).
 
-The classification is **data-driven**: a new algorithm (e.g. ML-DSA,
+The classification is **data-driven**: a new algorithm (e.g. SLH-DSA,
 composite/hybrid) is added by extending a table in
 `modules/core/crypto_report.py`, without touching the reporting logic. The
 tables are Python constants, so it still takes a code change and a release. This is framed strictly as

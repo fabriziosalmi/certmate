@@ -4,6 +4,14 @@ One file per release, in [docs/releases/](docs/releases/). This page is
 generated from them by `scripts/build_release_index.py`; edit the release file,
 not this list.
 
+## v2.61.0 (CertMate's own CAs can sign with ML-DSA, and the readiness report calls a certificate quantum-safe only when its key and its signature both are)
+
+[Read the notes](docs/releases/v2.61.0.md)
+
+## v2.60.1 (an API key restricted to domains is judged on the name that is issued, and the health port answers whatever its other clients do)
+
+[Read the notes](docs/releases/v2.60.1.md)
+
 ## v2.60.0 (overlapping listings no longer take the server down, and /health answers on a port no request can take)
 
 [Read the notes](docs/releases/v2.60.0.md)

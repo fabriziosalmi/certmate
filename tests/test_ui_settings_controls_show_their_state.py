@@ -177,7 +177,8 @@ def test_acme_reads_on_and_offers_its_url_only_once_saved(page):
 
     page.click('#acmeSave')
     page.wait_for_function("() => document.getElementById('acmeState').innerText.trim() === 'On'")
-    assert page.is_visible('#acmeDirectoryUrl')
+    # Alpine writes the badge at once and shows the box in the next frame.
+    page.wait_for_selector('#acmeDirectoryUrl', state='visible')
     assert not options.get_by_text('Unsaved changes').is_visible()
 
 

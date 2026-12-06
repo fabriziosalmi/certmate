@@ -960,8 +960,9 @@ rebuild with the subject resolved at start — `client_ca_subject`, else the
 variables, a restart and a reset without `subject` applies them.
 
 `key_algorithm` is optional too, since API contract **2.65**: `rsa-4096`, `ecdsa-p256` or
-`ecdsa-p384`, the new CA's key. Omit it to rebuild with the key the instance was started
-with, `CERTMATE_CLIENT_CA_KEY_ALGORITHM` or else `rsa-4096`. A P-384 CA signs with SHA-384,
+`ecdsa-p384`, the new CA's key, and since **2.80** `ml-dsa-44`, `ml-dsa-65` or `ml-dsa-87`
+for a post-quantum root (see [post-quantum](./post-quantum.md)). Omit it to rebuild with the key the instance was started
+with, `CERTMATE_CLIENT_CA_KEY_ALGORITHM` or else `rsa-4096`. A P-384 CA signs with SHA-384, an ML-DSA CA with ML-DSA itself (no separate hash),
 every other with SHA-256. Anything else is refused with 400 before the CA is touched.
 
 **What it does.** Backs up the existing CA, generates a new one, and removes
@@ -1017,7 +1018,10 @@ Create a new client certificate.
   `elliptic_curve` (`secp256r1`, `secp384r1`) for ECDSA. Left out, the
   `client_cert_key_type` setting applies, RSA 2048 by default. Refused with 400
   beside a `csr`. A renewal keeps the kind of key
-  ([Configuration](./configuration.md#the-key-of-a-client-certificate)).
+  ([Configuration](./configuration.md#the-key-of-a-client-certificate)). CertMate does not
+  generate an ML-DSA key; a `csr` may carry one. Since API contract **2.82**, the record of
+  a certificate whose key is ML-DSA has `key_type` `ml-dsa-44`, `ml-dsa-65` or `ml-dsa-87`,
+  with `key_size` and `elliptic_curve` null; before, all three were null.
 
 Left out or left blank, each of these four takes its default, and so does a
 CSV batch row that leaves its column out or empty. A renewal does not: it
@@ -1325,6 +1329,9 @@ Download certificate, private key, or CSR file.
 **Parameters**:
 - `identifier` - Certificate ID
 - `type` - File type: `crt`, `key`, `csr`, or `pfx` (encrypted PKCS#12; requires a PFX password set in Settings, operator role)
+
+A certificate issued from a CSR has no private key in CertMate, so its `key` and `pfx`
+answer 404. For `pfx` the message says so, where it said "Client certificate not found".
 
 **Response** (200 OK):
 - Content-Type: `application/octet-stream`
@@ -2675,7 +2682,11 @@ inventory, not a recommendation engine: it counts what is deployed and says
 what is behind. Add `?format=csv` for the per-asset table.
 
 `quantum_vulnerable` counts the certificates whose key algorithm is quantum-vulnerable
-(RSA, ECDSA, EdDSA, DSA). Since API contract **2.63**, a certificate whose key algorithm
+(RSA, ECDSA, EdDSA, DSA). Since API contract **2.81**, ML-DSA keys and signatures are
+classified `pqc`, and a certificate with an ML-DSA key is quantum-vulnerable when a classical
+algorithm signed it (its `detail` names the classical part), not known when its signature is
+missing or not recognised, and safe only when the signature is ML-DSA too; before, an
+ML-DSA certificate was counted in `quantum_vulnerability_unknown`. Since API contract **2.63**, a certificate whose key algorithm
 the report does not recognise is counted in `quantum_vulnerability_unknown` instead, and
 its asset's `quantum_vulnerable` is `null` ("not known"), where it was `false`; the CSV
 says `unknown`. The deprecation notes cite NIST IR 8547 (Final, October 2026): RSA,

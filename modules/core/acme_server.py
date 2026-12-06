@@ -104,7 +104,8 @@ LIST_OPTIONS = ('allowed_identifiers',)
 INT_OPTIONS = {'validity_days': (acme_ca.MIN_VALIDITY_DAYS, acme_ca.MAX_VALIDITY_DAYS)}
 
 KID_RE = re.compile(r'^[A-Za-z0-9_-]{1,64}$')
-_LABEL_RE = re.compile(r'^(?!-)[a-z0-9-]{1,63}(?<!-)$')
+# `\Z`, not `$`, which also matches before a final line break.
+_LABEL_RE = re.compile(r'^(?!-)[a-z0-9-]{1,63}(?<!-)\Z')
 MAX_PATTERNS = 50
 MAX_NOTE_LENGTH = 200
 
@@ -205,7 +206,7 @@ def _written_network(text, refuse=False):
 
 class AcmeServer:
     def __init__(self, settings_manager, data_dir, nonces=None, http01_port=80, https_port=443, resolve=None,
-                 tls_alpn_port=443):
+                 tls_alpn_port=443, ca_key_algorithm=None):
         self._settings = settings_manager
         self.db_path = Path(data_dir) / 'acme' / 'acme.db'
         self.nonces = nonces or NonceStore()
@@ -219,7 +220,8 @@ class AcmeServer:
         self.tls_alpn_port = tls_alpn_port
         self.resolve = resolve or pinned_https.resolve
         # Created on first use: an instance that never issues has no ACME root.
-        self.ca = acme_ca.AcmeCA(Path(data_dir) / 'acme' / 'ca')
+        # Its key is ca_key_algorithm, CERTMATE_ACME_CA_KEY_ALGORITHM (#1586), only then.
+        self.ca = acme_ca.AcmeCA(Path(data_dir) / 'acme' / 'ca', key_algorithm=ca_key_algorithm)
         self._crl = {'der': None, 'at': 0.0}
         self._crl_lock = threading.Lock()
 

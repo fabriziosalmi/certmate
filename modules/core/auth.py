@@ -236,6 +236,17 @@ def not_for_domain_restricted_keys(audit_logger, resource_type, what):
     return decorator
 
 
+# What a name is made of: labels, and a leading "*." for a wildcard. Wider than
+# validate_domain on purpose (underscores, one label), since it only has to keep
+# out what is not a name at all: a URL, a path, a list, white space inside.
+_BARE_NAME_RE = re.compile(r'(?:\*\.)?[a-z0-9_.-]+')
+
+
+def _is_bare_name(name):
+    """Whether *name* (lower case, stripped) is a name and nothing around it."""
+    return _BARE_NAME_RE.fullmatch(name) is not None
+
+
 class _UsersUnchanged(Exception):
     """Raised inside a users update to refuse it: the write is not made, and
     *message* is the caller's answer."""
@@ -494,6 +505,12 @@ class AuthManager:
         # can carry addresses as names (#1538).
         if d.startswith('*.') or is_ip_identifier(d):
             return any(pattern.strip().lower() == d for pattern in allowed_domains)
+        # Only a bare name is compared by its ending. Anything else is not the
+        # name a certificate is issued for: validate_domain takes a URL and
+        # keeps its host, so "https://other.example/x.example.com" ends like a
+        # name in scope and is issued as other.example.
+        if not _is_bare_name(d):
+            return False
         for pattern in allowed_domains:
             p = pattern.strip().lower()
             if p.startswith('*.'):
