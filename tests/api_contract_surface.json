@@ -1,5 +1,5 @@
 {
-  "contract_version": "2.82",
+  "contract_version": "2.83",
   "surface": [
     "DELETE /api/acme/eab-keys/<X>",
     "DELETE /api/backups/delete/<X>/<X>",

@@ -961,6 +961,20 @@ METADATA_SCHEMA_VERSION = 1
 #                                   said "not found", still 404. MINOR, as 2.63: a
 #                                   new value where null stood, and no status
 #                                   changes.
+#                                   2.83, MINOR: Chrome's P-256 CA rule
+#                                   (2027-03-15). POST /api/probe chain entries
+#                                   carry their key; GET /api/inventory records
+#                                   carry chain_cas, the CA certificates last seen
+#                                   above them (null when none were); the crypto
+#                                   report carries chrome_p256_ca,
+#                                   chrome_p256_ca_unknown, chrome_p256_ca_cutoff
+#                                   and, per asset, p256_ca_in_chain (null: no
+#                                   chain seen; []: no P-256 CA) and
+#                                   chrome_p256_ca_note. The image's probe (Python
+#                                   3.12) now reads the served chain, so its
+#                                   chain lists the intermediates and
+#                                   chain_available is true where it was false:
+#                                   the field means what it always meant.
 #
 # Bump the MINOR when the surface grows in a way a caller can ignore: a new
 # endpoint, a new field on a response, a new optional request field. Bump the
@@ -986,7 +1000,7 @@ METADATA_SCHEMA_VERSION = 1
 # snapshot lists these), a route with no 2xx answer (listed with its reason), the
 # dashboard's /api/web/ calls, or a change of MEANING with the structure
 # unchanged: for those, read the rule and move the number yourself.
-API_CONTRACT_VERSION = '2.82'
+API_CONTRACT_VERSION = '2.83'
 
 # Protocols the deployment probe can speak. A domain fact, not an API one: the
 # service validates against it and modules/api/tls_probe drives it (#672 — it

@@ -4,12 +4,17 @@ Python 3.13 added `SSLSocket.get_unverified_chain()` and it returns the chain as
 DER `bytes`. `_served_chain_der` read each entry as an object with
 `public_bytes()`, which `bytes` does not have: every entry raised
 `AttributeError`, was skipped, and the probe reported no served chain for every
-server, silently, with `chain_available` false. The image runs 3.12, which has no
-getter, so the line never ran in production, and CI runs only 3.12, so the one
-test written for 3.13+ (`test_probe_live_server_serves_chain`) never took its 3.13+
-branch either. The fake sockets here exercise the reading on any interpreter.
+server, silently, with `chain_available` false. The fake sockets here exercise the
+reading on any interpreter.
+
+3.10 to 3.12, the image's 3.12 among them, have the getter too, on the socket's
+`_sslobj`, returning `_ssl.Certificate` objects whose `public_bytes()` takes the ssl
+module's own `ENCODING_DER`. The probe did not look there, so in the image it never
+saw a served chain; when it first did, it passed cryptography's `Encoding.DER`, which
+those objects refuse. The last test holds both.
 """
 import datetime
+import ssl
 
 import pytest
 from cryptography import x509
@@ -79,3 +84,28 @@ def test_no_getter_is_an_empty_chain():
 def test_the_chain_the_probe_reports_comes_from_those_bytes():
     chain = cert_probe._served_chain(cert_probe._served_chain_der(_Socket([_der('leaf'), _der('root')])))
     assert [entry['subject_cn'] for entry in chain] == ['leaf', 'root']
+
+
+class _StrictSSLCertificate:
+    """As _ssl.Certificate on 3.12: public_bytes() takes only the ssl module's constant."""
+
+    def __init__(self, der):
+        self._der = der
+
+    def public_bytes(self, encoding):
+        if encoding != ssl._ssl.ENCODING_DER:
+            raise TypeError("'Encoding' object cannot be interpreted as an integer")
+        return self._der
+
+
+class _Python312Socket:
+    """No public getter; the private one on _sslobj, as on 3.10 to 3.12."""
+
+    def __init__(self, chain):
+        self._sslobj = _Socket(chain)
+
+
+def test_the_private_getter_of_python_3_12_is_read_with_the_ssl_encoding():
+    leaf, inter = _der('leaf'), _der('intermediate')
+    socket_312 = _Python312Socket([_StrictSSLCertificate(leaf), _StrictSSLCertificate(inter)])
+    assert cert_probe._served_chain_der(socket_312) == [leaf, inter]
