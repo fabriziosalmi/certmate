@@ -136,6 +136,15 @@ resolve requirements-storage-live.txt requirements-storage-live.lock -c requirem
 python3 scripts/lockfile.py write requirements-storage-live.txt "$WORK/$first.txt" requirements-storage-live.lock
 PLATFORMS="$ALL_PLATFORMS"
 
+# The fuzzing job: Atheris, on top of the image's set. x86_64 only: Atheris publishes Linux
+# x86_64 wheels and no source distribution, so there is nothing to resolve for aarch64.
+echo
+echo "=== requirements-fuzz.txt -> requirements-fuzz.lock (x86_64 only) ==="
+PLATFORMS="x86_64-manylinux_2_28"
+resolve requirements-fuzz.txt requirements-fuzz.lock -c requirements.constraints
+python3 scripts/lockfile.py write requirements-fuzz.txt "$WORK/$first.txt" requirements-fuzz.lock
+PLATFORMS="$ALL_PLATFORMS"
+
 # What publish-clients.yml builds and uploads the clients to PyPI with: build, twine and the
 # backend, since the job builds with --no-isolation. Not constrained by the main lock: that job
 # installs nothing else.
@@ -181,4 +190,5 @@ python3 scripts/lockfile.py check \
     requirements-galaxy.txt:requirements-galaxy.lock \
     requirements-test.txt:requirements-test.lock \
     requirements-storage-live.txt:requirements-storage-live.lock \
-    requirements-publish.txt:requirements-publish.lock
+    requirements-publish.txt:requirements-publish.lock \
+    requirements-fuzz.txt:requirements-fuzz.lock

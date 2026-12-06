@@ -1,0 +1,4 @@
+# The fuzzing job (.github/workflows/fuzz.yml) installs this with requirements.lock, both
+# with --require-hashes, through requirements-fuzz.lock. Atheris publishes Linux x86_64
+# wheels only, so the lock is resolved for x86_64 alone. See fuzz/name_scope.py.
+atheris==3.1.0
