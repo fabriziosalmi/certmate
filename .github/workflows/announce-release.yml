@@ -108,7 +108,7 @@ jobs:
             printf 'helm upgrade --install certmate oci://ghcr.io/fabriziosalmi/charts/certmate --version %s\n' "$version"
             printf '```\n\n'
             printf 'Full release notes: %s\n\n' "$url"
-            printf 'Found a problem with this release? Open an issue — every fix in the last few releases came from someone who did.\n'
+            printf 'Found a problem with this release? Open an issue.\n'
           } > body.md
 
           category_id="$(gh api graphql -f query='
