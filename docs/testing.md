@@ -345,6 +345,19 @@ A failure prints the input and `AssertionError: '<input>' passes the scope check
 [...] and is issued as '<name>'`. Treat it as a possible vulnerability: report it as
 SECURITY.md says, not in a public issue.
 
+The `Fuzz` workflow (`.github/workflows/fuzz.yml`) runs the harness every night for 15
+minutes, and for 2 minutes on a pull request that touches `fuzz/`, `auth.py`,
+`cert_service.py` or `utils.py`. The repository's logs and artifacts are public, so it runs
+through `fuzz/run_silently.sh`: what the fuzzer prints goes to a temporary log, and a
+finding fails the job with a sentence that names no input. The log and the input are
+encrypted with [age](https://age-encryption.org) to the maintainer's key in
+`fuzz/crash-recipient.txt` and uploaded as the artifact `fuzz-finding`. The maintainer
+reads it with:
+
+```bash
+age -d -i ~/.config/certmate-fuzz.key fuzz-finding.age | tar -xzf -
+```
+
 ---
 
 ## Exit Codes
