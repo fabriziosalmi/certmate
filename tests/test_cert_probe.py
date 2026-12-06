@@ -409,12 +409,11 @@ def test_probe_live_server_serves_chain(tls_server):
     assert result['status'] == STATUS_OK
     assert result['chain'][0]['subject_cn'] == 'localhost'
     assert result['validation']['is_self_signed'] is False
-    # Full served chain (leaf + intermediate) is only exposed by the stdlib on
-    # Python 3.13+; older interpreters report the leaf alone.
-    if hasattr(ssl.SSLSocket, 'get_unverified_chain'):
-        assert len(result['chain']) == 2
-    else:
-        assert len(result['chain']) == 1
+    # The full served chain (leaf + intermediate) on every supported interpreter:
+    # 3.13+ through the public getter, 3.10 to 3.12 (the image's 3.12) through the
+    # socket's private one. Before, 3.12 reported the leaf alone.
+    assert len(result['chain']) == 2
+    assert result['chain_available'] is True
 
 
 def test_probe_bare_ip_target(tls_server):

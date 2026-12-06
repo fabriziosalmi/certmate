@@ -100,6 +100,32 @@ DEPRECATION_NOTES = {
     CLASS_UNKNOWN: 'Algorithm not recognised; review manually.',
 }
 
+# Chrome's P-256 CA rule, announced by the Chrome Root Program on 2026-12-03: from this
+# instant, Chrome 164 and later block a TLS server certificate whose chain to a root in
+# the Chrome Root Store has a CA certificate (root, intermediate or cross-certificate)
+# with an ECDSA P-256 key, whenever the certificate was issued. The leaf's own key does
+# not count. A private CA's root is not in the Chrome Root Store, so it is not affected.
+CHROME_P256_CA_CUTOFF = '2027-03-15T00:00:00Z'
+_P256_NAMES = {'secp256r1', 'prime256v1'}
+CHROME_P256_CA_NOTE = (
+    'Chrome 164 and later block this certificate from 2027-03-15 00:00 UTC if its chain leads '
+    'to a root in the Chrome Root Store: a CA certificate above it has an ECDSA P-256 key. '
+    'Renewing from the same CA chain does not help; get one whose CA certificates have no '
+    'P-256 key. A private CA is not affected.')
+
+
+def _p256_cas(chain_cas):
+    """The names of the CA certificates with a P-256 key, or None when no chain was seen."""
+    if not chain_cas:
+        return None
+    found = []
+    for entry in chain_cas:
+        key = (entry or {}).get('key') or {}
+        if (key.get('curve') or '').lower() in _P256_NAMES:
+            found.append(entry.get('subject_cn') or entry.get('fingerprint_sha256') or '?')
+    return found
+
+
 # Alias for external callers wanting to introspect/extend key rules.
 KEY_RULES = {
     'rsa_min_bits': _RSA_MIN,
@@ -170,6 +196,11 @@ def build_crypto_report(records, generated_at=None):
             CLASS_WEAK: 0, CLASS_ACCEPTABLE: 0, CLASS_MODERN: 0,
             CLASS_PQC: 0, CLASS_UNKNOWN: 0,
         },
+        # Chrome's P-256 CA rule: certificates with a P-256 CA key in the chain last seen
+        # above them, and certificates with no chain seen, which this cannot judge.
+        'chrome_p256_ca_cutoff': CHROME_P256_CA_CUTOFF,
+        'chrome_p256_ca': 0,
+        'chrome_p256_ca_unknown': 0,
         'assets': [],
     }
 
@@ -209,6 +240,12 @@ def build_crypto_report(records, generated_at=None):
             report['by_signature_algorithm'][sig] = report['by_signature_algorithm'].get(sig, 0) + 1
         report['by_classification'][overall] = report['by_classification'].get(overall, 0) + 1
 
+        p256_cas = _p256_cas(record.get('chain_cas'))
+        if p256_cas is None:
+            report['chrome_p256_ca_unknown'] += 1
+        elif p256_cas:
+            report['chrome_p256_ca'] += 1
+
         report['assets'].append({
             'fingerprint': record.get('fingerprint'),
             'subject_cn': record.get('subject_cn'),
@@ -225,6 +262,9 @@ def build_crypto_report(records, generated_at=None):
             'managed': bool(record.get('managed')),
             'source': record.get('source'),
             'not_after': record.get('not_after'),
+            # None: no CA certificate was seen above it. [] : none of them is P-256.
+            'p256_ca_in_chain': p256_cas,
+            'chrome_p256_ca_note': CHROME_P256_CA_NOTE if p256_cas else None,
         })
 
     return report
@@ -244,7 +284,7 @@ def _worst(a, b):
 _CSV_COLUMNS = (
     'subject_cn', 'fingerprint', 'key_algorithm', 'key_size', 'key_curve',
     'signature_algorithm', 'classification', 'quantum_vulnerable', 'managed',
-    'source', 'not_after', 'deprecation',
+    'source', 'not_after', 'deprecation', 'p256_ca_in_chain',
 )
 
 
@@ -271,5 +311,9 @@ def report_to_csv(report):
         row = {k: _csv_safe(asset.get(k)) for k in _CSV_COLUMNS}
         if asset.get('quantum_vulnerable') is None:
             row['quantum_vulnerable'] = 'unknown'   # not the empty cell None would give
+        p256 = asset.get('p256_ca_in_chain')
+        # 'no chain seen' and 'none' are different answers; a list is joined into one cell.
+        row['p256_ca_in_chain'] = ('no chain seen' if p256 is None
+                                   else _csv_safe('; '.join(p256)) if p256 else 'none')
         writer.writerow(row)
     return buf.getvalue()
