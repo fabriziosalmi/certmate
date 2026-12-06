@@ -42,13 +42,16 @@ def _requirements_files():
 
 # Files with no constraint of their own for `cryptography`. Each is either installed on top
 # of requirements.txt under the constraints file that pins it, or is a tool set with a lock
-# of its own (build, lint, galaxy, test). They are listed, and not skipped, so a file that
-# starts or stops constraining it is a decision someone makes here, with the three checks
-# below starting or stopping to cover it, and not a test that quietly stops running.
+# of its own (build, lint, galaxy, test, storage-live, publish; publish runs in a job of its
+# own that installs nothing of the app, and its cryptography comes from twine's keyring).
+# They are listed, and not skipped, so a file that starts or stops constraining it is a
+# decision someone makes here, with the three checks below starting or stopping to cover
+# it, and not a test that quietly stops running.
 WITHOUT_A_CONSTRAINT = [
     'requirements-aws-storage.txt', 'requirements-azure.txt', 'requirements-build.txt',
     'requirements-extended.txt', 'requirements-galaxy.txt', 'requirements-infisical-storage.txt',
-    'requirements-lint.txt', 'requirements-test.txt', 'requirements-vault-storage.txt',
+    'requirements-lint.txt', 'requirements-publish.txt', 'requirements-storage-live.txt',
+    'requirements-test.txt', 'requirements-vault-storage.txt',
 ]
 
 

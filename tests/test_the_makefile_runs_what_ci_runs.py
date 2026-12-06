@@ -95,8 +95,16 @@ def test_bandit_is_run_as_ci_runs_it_and_at_the_version_ci_pins():
     bandit = next(c for c in commands if c.startswith('bandit '))
     assert f'$(VENV)/bin/{bandit}' in MAKEFILE, f'the Makefile does not run `{bandit}`'
     assert bandit in CONTRIBUTING
-    pinned = re.search(r'pip install bandit==(\S+)', ' '.join(commands)).group(1)
-    assert f'BANDIT_VERSION := {pinned}\n' in MAKEFILE, 'the Makefile installs another bandit than CI pins'
+    # One pin, in requirements-lint.txt, installed with its hashes from requirements-lint.lock by CI
+    # (the lint step, before the bandit step) and by the Makefile.
+    lint = (REPO / 'requirements-lint.txt').read_text(encoding='utf-8')
+    assert re.search(r'^bandit==\S+$', lint, re.MULTILINE), 'bandit is not pinned in requirements-lint.txt'
+    assert 'pip install --require-hashes -r requirements-lint.lock' in ' '.join(commands), (
+        'CI no longer installs the lint lock that carries bandit')
+    assert '$(PIP) install --require-hashes -r requirements-lint.lock' in MAKEFILE, (
+        'the Makefile installs bandit from somewhere other than the lint lock CI uses')
+    assert 'bandit==' not in MAKEFILE and 'pip install bandit' not in ' '.join(commands), (
+        'a second bandit pin, which can drift from requirements-lint.txt')
 
 
 def test_flake8_is_pinned_where_the_tests_install_it_to_the_version_ci_pins():

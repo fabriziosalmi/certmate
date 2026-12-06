@@ -48,3 +48,9 @@ ruff==0.17.4
 # proposes one) fails that check until the baseline is re-measured (`python scripts/check_mypy_budget.py
 # --print`) and MYPY_VERSION moves with this pin.
 mypy==2.4.1
+# The build backend of the two clients above and the helper it needs for an editable install.
+# CI installs requirements-test.lock with --require-hashes, which cannot carry the two `-e` lines
+# (a directory has no file to hash), and then the clients with --no-deps --no-build-isolation, so
+# their backend comes from the lock instead of being fetched unpinned at build time.
+hatchling==1.33.0
+editables==0.6
