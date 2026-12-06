@@ -49,7 +49,8 @@ def tree(tmp_path):
                  'requirements-test.txt', 'requirements-test.lock',
                  'requirements-storage-live.txt', 'requirements-storage-live.lock',
                  'requirements-vault-storage.txt', 'requirements-infisical-storage.txt',
-                 'requirements-publish.txt', 'requirements-publish.lock'):
+                 'requirements-publish.txt', 'requirements-publish.lock',
+                 'requirements-fuzz.txt', 'requirements-fuzz.lock'):
         shutil.copy(REPO / name, tmp_path / name)
     # requirements-test.txt installs the two clients editable, and uv reads their pyproject.toml
     # to resolve what they depend on.
@@ -86,6 +87,7 @@ def test_regenerating_an_unchanged_set_moves_no_pin(tree):
     for name in ('requirements.lock', 'requirements-minimal.lock', 'requirements-build.lock',
                  'requirements-lint.lock', 'requirements-galaxy.lock',
                  'requirements-test.lock', 'requirements-storage-live.lock', 'requirements-publish.lock',
+                 'requirements-fuzz.lock',
                  'requirements.constraints', 'requirements-minimal.constraints'):
         assert (tree / name).read_text() == (REPO / name).read_text(), (
             f'{name}: regenerating with nothing to change rewrote the file')

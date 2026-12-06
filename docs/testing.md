@@ -315,6 +315,51 @@ def test_api_load(client):
 
 ---
 
+## Fuzzing
+
+`fuzz/name_scope.py` is an [Atheris](https://github.com/google/atheris) harness for the rule
+behind GHSA-rgmr-28xv-x42h: a name an API key's scope accepts is issued as a name in that
+scope. For each input it runs what a create does to a requested name, asks the real scope
+check, and judges the name that would be issued with an oracle written in the harness.
+
+- `fuzz/corpus/name_scope/` holds the seeds: the shapes of name `validate_domain` accepts
+  (bare, wildcard, URL with a path, a port or a query, `user@`, a final dot).
+- `fuzz/regressions/name_scope/` holds inputs that broke v2.60.0, the release before the fix.
+- `tests/test_the_name_scope_fuzz_property.py` runs the same check on both directories in
+  the ordinary suite, without Atheris, and shows that it fails on every regression input
+  once both layers of the fix are taken out.
+
+Atheris publishes wheels for Linux x86_64 only. On a Mac, run it in Docker:
+
+```bash
+docker run --rm --platform linux/amd64 -v "$PWD:/src:ro" -w /src python:3.12-slim sh -c '
+  python -m pip install -q --require-hashes -r requirements-build.lock &&
+  pip install -q --require-hashes -r requirements.lock -r requirements-fuzz.lock &&
+  mkdir -p /tmp/corpus && cp fuzz/corpus/name_scope/* /tmp/corpus/ &&
+  python fuzz/name_scope.py /tmp/corpus fuzz/regressions/name_scope \
+    -dict=fuzz/name_scope.dict -max_len=256 -len_control=0 -use_value_profile=1 \
+    -max_total_time=120 -artifact_prefix=/tmp/'
+```
+
+A failure prints the input and `AssertionError: '<input>' passes the scope check for
+[...] and is issued as '<name>'`. Treat it as a possible vulnerability: report it as
+SECURITY.md says, not in a public issue.
+
+The `Fuzz` workflow (`.github/workflows/fuzz.yml`) runs the harness every night for 15
+minutes, and for 2 minutes on a pull request that touches `fuzz/`, `auth.py`,
+`cert_service.py` or `utils.py`. The repository's logs and artifacts are public, so it runs
+through `fuzz/run_silently.sh`: what the fuzzer prints goes to a temporary log, and a
+finding fails the job with a sentence that names no input. The log and the input are
+encrypted with [age](https://age-encryption.org) to the maintainer's key in
+`fuzz/crash-recipient.txt` and uploaded as the artifact `fuzz-finding`. The maintainer
+reads it with:
+
+```bash
+age -d -i ~/.config/certmate-fuzz.key fuzz-finding.age | tar -xzf -
+```
+
+---
+
 ## Exit Codes
 
 - **0**: All tests passed
