@@ -236,6 +236,25 @@ class Certbot:
         write_certificate(Path(config_dir) / 'live' / name, name, names[1:], self._ca)
 
 
+def readers_done(container):
+    """Wait until nothing in the app reads the certificate directories: the startup scan of the
+    certificates CertMate holds, and the listeners of every event published so far (#1606).
+
+    Both read each metadata.json, and one that does not parse is quarantined: a test that
+    truncates the file while one of them reads it loses the record it was writing."""
+    scan = getattr(container, 'inventory_held_sync', None)
+    if scan is not None:
+        scan.join()
+    container.managers['events']._work.join()
+
+
+def write_record(path, text):
+    """Write *text* to *path* with one rename, so a reader sees the old file or the new one."""
+    tmp = path.with_suffix('.tmp')
+    tmp.write_text(text, encoding='utf-8')
+    os.replace(tmp, path)
+
+
 def write_certificate(directory, name, sans=(), ca=None):
     """A certificate, its chain and its key, as certbot writes them."""
     ca_cert, ca_key = ca or make_cert('Walk Test CA', is_ca=True)
@@ -390,11 +409,11 @@ def seed(container, port):
     from modules.core.auth import SETUP_USERNAME
     from modules.core.cert_probe import parse_certificate
 
+    readers_done(container)
     cert_dir = Path(container.cert_dir)
     write_certificate(cert_dir / DOMAIN, DOMAIN, [SAN])
     # Issued with an ACME profile (#395), as create_certificate records it.
-    (cert_dir / DOMAIN / 'metadata.json').write_text(
-        _metadata(DOMAIN, [SAN], acme_profile='tlsserver'), encoding='utf-8')
+    write_record(cert_dir / DOMAIN / 'metadata.json', _metadata(DOMAIN, [SAN], acme_profile='tlsserver'))
     _record_a_renewal_window(cert_dir / DOMAIN)
     # A certificate restored from a share-safe backup: everything but its private key.
     # Two of them, so that a reissue limited to one leaves one to do (`remaining`, `next_step`).
@@ -404,7 +423,7 @@ def seed(container, port):
         archive = cert_dir / name / 'archive' / name            # the lineage keeps its certificates, not its keys
         archive.mkdir(parents=True)
         (archive / 'cert1.pem').write_bytes((cert_dir / name / 'cert.pem').read_bytes())
-        (cert_dir / name / 'metadata.json').write_text(_metadata(name), encoding='utf-8')
+        write_record(cert_dir / name / 'metadata.json', _metadata(name))
     # What Let's Encrypt issues for an address: its only SAN is that IP, over HTTP-01, shortlived.
     ip_dir = cert_dir / IP_NAME
     ip_dir.mkdir()
@@ -414,15 +433,15 @@ def seed(container, port):
                               'fullchain.pem': pem(leaf) + pem(ca_cert),
                               'privkey.pem': key_pem(leaf_key)}.items():
         (ip_dir / filename).write_bytes(content)
-    (ip_dir / 'metadata.json').write_text(
-        _metadata(IP_NAME, dns_provider=None, account_id=None, challenge_type='http-01',
-                  acme_profile='shortlived'), encoding='utf-8')
+    write_record(ip_dir / 'metadata.json',
+                 _metadata(IP_NAME, dns_provider=None, account_id=None, challenge_type='http-01',
+                           acme_profile='shortlived'))
     write_certificate(cert_dir / ALIAS, ALIAS)
-    (cert_dir / ALIAS / 'metadata.json').write_text(
+    write_record(
+        cert_dir / ALIAS / 'metadata.json',
         # A profile its CA has since withdrawn: what a renewal records (#395).
         _metadata(ALIAS, domain_alias='alias-zone.example.test', alias_dns_provider='cloudflare',
-                  acme_profile='shortlived', acme_profile_withdrawn_at='2026-09-30T03:00:04'),
-        encoding='utf-8')
+                  acme_profile='shortlived', acme_profile_withdrawn_at='2026-09-30T03:00:04'))
     _record_a_failed_renewal(cert_dir / ALIAS)
 
     settings = container.managers['settings']
