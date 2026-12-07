@@ -1,5 +1,5 @@
 {
- "contract_version": "2.84",
+ "contract_version": "2.85",
  "models": {
   "ACMEDNSConfig": {
    "properties": {
@@ -582,6 +582,28 @@
     },
     "ip_address": {
      "type": "string"
+    },
+    "key_algorithm": {
+     "type": "string"
+    },
+    "key_classification": {
+     "enum": [
+      "acceptable",
+      "modern",
+      "pqc",
+      "unknown",
+      "weak"
+     ],
+     "type": "string"
+    },
+    "key_curve": {
+     "type": "string"
+    },
+    "key_detail": {
+     "type": "string"
+    },
+    "key_size": {
+     "type": "integer"
     },
     "last_renewal_attempt": {},
     "latest_issuance": {

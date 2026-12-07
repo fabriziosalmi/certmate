@@ -20,7 +20,7 @@
    "headers": "the HTTP headers the delivery sends, set by the code"
   }
  },
- "contract_version": "2.84",
+ "contract_version": "2.85",
  "known_defects": {},
  "maps": {
   "GET /api/client-certs/stats": [
@@ -985,6 +985,21 @@
     "[].ip_address": [
      "str"
     ],
+    "[].key_algorithm": [
+     "str"
+    ],
+    "[].key_classification": [
+     "str"
+    ],
+    "[].key_curve": [
+     "str"
+    ],
+    "[].key_detail": [
+     "str"
+    ],
+    "[].key_size": [
+     "int"
+    ],
     "[].last_renewal_attempt": [
      "dict"
     ],
@@ -1177,6 +1192,21 @@
     ],
     "ip_address": [
      "null"
+    ],
+    "key_algorithm": [
+     "str"
+    ],
+    "key_classification": [
+     "str"
+    ],
+    "key_curve": [
+     "str"
+    ],
+    "key_detail": [
+     "str"
+    ],
+    "key_size": [
+     "int"
     ],
     "last_renewal_attempt": [
      "null"

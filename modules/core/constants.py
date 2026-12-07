@@ -988,6 +988,14 @@ METADATA_SCHEMA_VERSION = 1
 #                                   name (subject CN, else first DNS name, else
 #                                   managed domain); the CSV gains a last
 #                                   column, name.
+#                                   2.85, MINOR: a certificate (GET
+#                                   /api/certificates and its detail) carries
+#                                   its public key as the crypto report reads
+#                                   it: key_algorithm, key_size, key_curve,
+#                                   key_classification (the report's
+#                                   key_classification) and key_detail, all
+#                                   null when there is no certificate to read
+#                                   (#1578). New fields; nothing else changes.
 #
 # Bump the MINOR when the surface grows in a way a caller can ignore: a new
 # endpoint, a new field on a response, a new optional request field. Bump the
@@ -1013,7 +1021,7 @@ METADATA_SCHEMA_VERSION = 1
 # snapshot lists these), a route with no 2xx answer (listed with its reason), the
 # dashboard's /api/web/ calls, or a change of MEANING with the structure
 # unchanged: for those, read the rule and move the number yourself.
-API_CONTRACT_VERSION = '2.84'
+API_CONTRACT_VERSION = '2.85'
 
 # Protocols the deployment probe can speak. A domain fact, not an API one: the
 # service validates against it and modules/api/tls_probe drives it (#672 — it
