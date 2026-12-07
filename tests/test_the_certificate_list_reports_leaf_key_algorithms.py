@@ -25,19 +25,34 @@ pytestmark = [pytest.mark.unit]
 KEY_FIELDS = ('key_algorithm', 'key_size', 'key_curve', 'key_classification', 'key_detail')
 NO_KEY = dict.fromkeys(KEY_FIELDS)
 
-# The leaf key of each certificate and what the list must say about it.
+# The two weak keys are fixed public keys, not generated ones: a certificate
+# holds only the public half, so the suite never has to create a weak key.
+RSA_1024_PUBLIC = b"""-----BEGIN PUBLIC KEY-----
+MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDSd/y6CGMLFgiPsgzkhFVVG3is
+sZN11Wl+LhRC1oXnD9W3D95UZgiXw97RN1Vv2KDiUfRZnB+FQIKa0TJyGqP2Kjnc
+hwjOHSUotpkmsAdLznRN8nuR6ObmFIOIp7qtcS7ciCHCC0gmFRKSsuJxGdPa75Je
+ZZGA0n8MEv1C+zBIiwIDAQAB
+-----END PUBLIC KEY-----
+"""
+P224_PUBLIC = b"""-----BEGIN PUBLIC KEY-----
+ME4wEAYHKoZIzj0CAQYFK4EEACEDOgAEwAOIFZzNEc1jnf6CRBU8SdOM4BbQlunt
+fTqU58f4d20e+hC20oISme1UA6cDuwqfZwK8kYaBe78=
+-----END PUBLIC KEY-----
+"""
+
+# The public key of each leaf certificate and what the list must say about it.
 CASES = {
-    'rsa2048.example.com': (lambda: rsa.generate_private_key(65537, 2048),
+    'rsa2048.example.com': (lambda: rsa.generate_private_key(65537, 2048).public_key(),
                             ('RSA', 2048, None, 'acceptable', 'RSA 2048-bit')),
-    'rsa1024.example.com': (lambda: rsa.generate_private_key(65537, 1024),
+    'rsa1024.example.com': (lambda: serialization.load_pem_public_key(RSA_1024_PUBLIC),
                             ('RSA', 1024, None, 'weak', 'RSA 1024-bit is below 2048-bit')),
-    'p256.example.com': (lambda: ec.generate_private_key(ec.SECP256R1()),
+    'p256.example.com': (lambda: ec.generate_private_key(ec.SECP256R1()).public_key(),
                          ('ECDSA', 256, 'secp256r1', 'acceptable', 'elliptic curve secp256r1')),
-    'p224.example.com': (lambda: ec.generate_private_key(ec.SECP224R1()),
+    'p224.example.com': (lambda: serialization.load_pem_public_key(P224_PUBLIC),
                          ('ECDSA', 224, 'secp224r1', 'weak', 'elliptic curve secp224r1 below P-256')),
-    'ed25519.example.com': (ed25519.Ed25519PrivateKey.generate,
+    'ed25519.example.com': (lambda: ed25519.Ed25519PrivateKey.generate().public_key(),
                             ('Ed25519', 256, None, 'modern', 'Ed25519')),
-    'mldsa65.example.com': (mldsa.MLDSA65PrivateKey.generate,
+    'mldsa65.example.com': (lambda: mldsa.MLDSA65PrivateKey.generate().public_key(),
                             ('ML-DSA-65', None, None, 'pqc', 'ML-DSA-65 (post-quantum)')),
 }
 
@@ -87,12 +102,12 @@ def world():
     certs = managers['certificates'].cert_dir
     rsa_issuer = rsa.generate_private_key(65537, 2048)
     ec_issuer = ec.generate_private_key(ec.SECP384R1())
-    for domain, (make_key, expected) in CASES.items():
+    for domain, (make_public_key, expected) in CASES.items():
         # The issuer's signature and the recorded key preference both disagree
         # with the leaf key: neither is what is reported. No private key is beside
         # any of them, which does not stop the key being read.
         rsa_leaf = expected[0] == 'RSA'
-        leaf = _leaf(domain, make_key().public_key(), ec_issuer if rsa_leaf else rsa_issuer)
+        leaf = _leaf(domain, make_public_key(), ec_issuer if rsa_leaf else rsa_issuer)
         _store(certs, domain, pem(leaf), 'ecdsa' if rsa_leaf else 'rsa')
     _store(certs, 'unloadable.example.com', _unloadable_key_pem(rsa_issuer), 'ecdsa')
 
