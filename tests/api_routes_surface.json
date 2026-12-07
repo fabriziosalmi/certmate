@@ -20,7 +20,7 @@
    "headers": "the HTTP headers the delivery sends, set by the code"
   }
  },
- "contract_version": "2.83",
+ "contract_version": "2.84",
  "known_defects": {},
  "maps": {
   "GET /api/client-certs/stats": [
@@ -2458,6 +2458,9 @@
     "certificates[].chain_cas[].subject_cn": [
      "str"
     ],
+    "certificates[].chain_cas[].under_public_root": [
+     "bool"
+    ],
     "certificates[].days_until_expiry": [
      "int"
     ],
@@ -2823,6 +2826,9 @@
     "assets[].managed": [
      "bool"
     ],
+    "assets[].name": [
+     "str"
+    ],
     "assets[].not_after": [
      "str"
     ],
@@ -2831,6 +2837,9 @@
     ],
     "assets[].p256_ca_in_chain[]": [
      "str"
+    ],
+    "assets[].p256_ca_private": [
+     "bool"
     ],
     "assets[].quantum_vulnerable": [
      "bool"
@@ -2882,6 +2891,9 @@
     ],
     "chrome_p256_ca_cutoff": [
      "str"
+    ],
+    "chrome_p256_ca_private": [
+     "int"
     ],
     "chrome_p256_ca_unknown": [
      "int"
@@ -6163,6 +6175,9 @@
     ],
     "chain[].subject_cn": [
      "str"
+    ],
+    "chain[].under_public_root": [
+     "bool"
     ],
     "chain_available": [
      "bool"

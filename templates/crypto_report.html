@@ -25,8 +25,8 @@
     <div class="report-card bg-surface shadow-card rounded-xl">
     {% call(slot) page_header('Crypto readiness report', parent=('Inventory', '/inventory'), extra='no-print') %}{% if slot == 'actions' %}
         <div class="flex flex-wrap items-center gap-2">
-            <a href="/api/inventory/crypto-report?format=csv" class="btn btn-secondary btn-sm"><i aria-hidden="true" class="fas fa-file-csv mr-1"></i>CSV</a>
-            <a href="/api/inventory/crypto-report" target="_blank" rel="noopener" class="btn btn-secondary btn-sm"><i aria-hidden="true" class="fas fa-file-code mr-1"></i>JSON</a>
+            <a id="reportCsv" href="/api/inventory/crypto-report?format=csv&amp;include_superseded=false" class="btn btn-secondary btn-sm"><i aria-hidden="true" class="fas fa-file-csv mr-1"></i>CSV</a>
+            <a id="reportJson" href="/api/inventory/crypto-report?include_superseded=false" target="_blank" rel="noopener" class="btn btn-secondary btn-sm"><i aria-hidden="true" class="fas fa-file-code mr-1"></i>JSON</a>
             <button type="button" data-click="print" class="btn btn-primary btn-sm"><i aria-hidden="true" class="fas fa-print mr-1"></i>Print / Save as PDF</button>
         </div>
     {% endif %}{% endcall %}
@@ -141,24 +141,29 @@
                 + esc(k) + ' (' + esc(counts[k]) + ')</dt><dd class="text-muted">' + esc(notes[k]) + '</dd></div>';
         }).join('');
     }
-    // null: no CA certificate was seen above it; []: none of them is P-256.
-    function p256Cell(cas) {
+    // null: no CA certificate was seen above it; []: none of them is P-256. A P-256
+    // CA under a private root is named, but not in red: the rule does not reach it.
+    function p256Cell(cas, isPrivate) {
         if (cas == null) { return '<span class="text-muted">not seen</span>'; }
         if (!cas.length) { return 'No'; }
+        if (isPrivate) { return '<span class="text-muted">' + esc(cas.join(', ')) + ' (private CA, not affected)</span>'; }
         return '<span class="font-medium text-danger-fg">' + esc(cas.join(', ')) + '</span>';
     }
     function chromeLine(rep, assets) {
-        var hit = assets.filter(function (a) { return a.chrome_p256_ca_note; })[0];
+        var hit = assets.filter(function (a) { return a.chrome_p256_ca_note && !a.p256_ca_private; })[0];
+        var priv = rep.chrome_p256_ca_private || 0;
         var unknown = rep.chrome_p256_ca_unknown || 0;
         var parts = [];
         if (hit) { parts.push('<span class="font-medium text-danger-fg">P-256 CA in chain (' + esc(rep.chrome_p256_ca) + ')</span> <span class="text-muted">' + esc(hit.chrome_p256_ca_note) + '</span>'); }
+        if (priv) { parts.push('<span class="text-muted">' + esc(priv) + ' certificate' + (priv === 1 ? ' has' : 's have') + ' a P-256 CA key in a chain to a private root, which the rule does not reach (checked against Mozilla\'s root store, which holds nearly the same roots as Chrome\'s).</span>'); }
         if (unknown) { parts.push('<span class="text-muted">' + esc(unknown) + ' certificate' + (unknown === 1 ? ' has' : 's have') + ' no CA certificate seen above ' + (unknown === 1 ? 'it' : 'them') + ', so the P-256 CA rule cannot be judged for ' + (unknown === 1 ? 'it' : 'them') + '.</span>'); }
         return parts.join('<br>');
     }
     function meta(rep) {
         var when = (window.CertMate && CertMate.formatDateTime) ? CertMate.formatDateTime(rep.generated_at) : '';
         var count = (rep.total || 0) + ' server certificate' + (rep.total === 1 ? '' : 's');
-        return (when ? 'Generated ' + when + ' · ' : '') + count;
+        return (when ? 'Generated ' + when + ' · ' : '') + count
+            + (superseded ? ', superseded ones included' : ', superseded ones left out');
     }
     function kvRows(obj) {
         var keys = Object.keys(obj || {});
@@ -168,7 +173,13 @@
                 + '</td><td class="px-3 py-1.5 text-right font-medium">' + esc(obj[k]) + '</td></tr>';
         }).join('');
     }
-    fetch('/api/inventory/crypto-report', { headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin' })
+    // Superseded certificates are left out, as Inventory leaves them out by default:
+    // a renewed certificate is not counted twice. ?include_superseded=true keeps them.
+    var superseded = new URLSearchParams(window.location.search).get('include_superseded') === 'true';
+    var query = superseded ? '' : 'include_superseded=false';
+    el('reportCsv').href = '/api/inventory/crypto-report?format=csv' + (query ? '&' + query : '');
+    el('reportJson').href = '/api/inventory/crypto-report' + (query ? '?' + query : '');
+    fetch('/api/inventory/crypto-report' + (query ? '?' + query : ''), { headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin' })
         .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
         .then(function (rep) {
             el('reportMeta').textContent = meta(rep);
@@ -190,11 +201,11 @@
             el('reportAssets').innerHTML = assets.length ? assets.map(function (a) {
                 var key = (a.key_algorithm || '?') + (a.key_curve ? ' ' + a.key_curve : (a.key_size ? ' ' + a.key_size : ''));
                 return '<tr class="border-t border-border">'
-                    + '<td class="px-3 py-1.5">' + esc(a.subject_cn || '(no CN)') + '</td>'
+                    + '<td class="px-3 py-1.5">' + esc(a.name || a.subject_cn || '(no name)') + '</td>'
                     + '<td class="px-3 py-1.5">' + esc(key) + '</td>'
                     + '<td class="px-3 py-1.5 text-xs">' + esc(a.signature_algorithm || '—') + '</td>'
                     + '<td class="px-3 py-1.5 font-medium ' + (CLASS_COLOR[a.classification] || '') + '">' + esc(a.classification) + '</td>'
-                    + '<td class="px-3 py-1.5 text-xs">' + p256Cell(a.p256_ca_in_chain) + '</td>'
+                    + '<td class="px-3 py-1.5 text-xs">' + p256Cell(a.p256_ca_in_chain, a.p256_ca_private) + '</td>'
                     + '<td class="px-3 py-1.5">' + (a.managed ? 'Yes' : 'No') + '</td>'
                     + '<td class="px-3 py-1.5 text-xs text-muted">' + esc(a.detail || '') + '</td>'
                     + '</tr>';

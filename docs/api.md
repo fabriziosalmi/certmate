@@ -2713,6 +2713,20 @@ the `chain.pem` (or `fullchain.pem`) CertMate holds for a certificate it manages
 and from the chain a server sent for a probed one; a root the server does not send
 is not read. See [post-quantum](./post-quantum.md#chromes-p-256-ca-rule).
 
+Since API contract **2.84**, a private CA is left out, as the rule leaves it out.
+Each chain entry carries `under_public_root`: `true` when the CA certificate is a
+root of Mozilla's root store (certifi, close to the Chrome Root Store but not the
+same) or is signed by one, `false` when not, `null` when CertMate has no store to
+check against. A P-256 CA in a chain whose entries are all `false` is counted in
+`chrome_p256_ca_private`, not in `chrome_p256_ca`; its asset has `p256_ca_private:
+true` and a note saying the rule does not reach it, and the CSV adds
+`(private CA, not affected)`. A chain recorded before 2.84 has no
+`under_public_root` and is counted as caught until it is seen again (at startup
+for the certificates CertMate holds, on the next discovery sweep for probed ones). Each asset
+also carries `name`: the subject CN, else the first DNS name, else the domain
+CertMate manages it under (certbot's certificates often have no CN); the CSV has
+it as its last column.
+
 #### Domain registrations
 
 **Endpoint**: `GET /api/inventory/domains` — viewer, since API contract **2.6**

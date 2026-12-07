@@ -975,6 +975,19 @@ METADATA_SCHEMA_VERSION = 1
 #                                   chain lists the intermediates and
 #                                   chain_available is true where it was false:
 #                                   the field means what it always meant.
+#                                   2.84, MINOR: Chrome's P-256 CA rule leaves a
+#                                   private CA out, as it always said. Chain
+#                                   entries (POST /api/probe, chain_cas) carry
+#                                   under_public_root (a public root or signed
+#                                   by one, against Mozilla's root store; null
+#                                   when CertMate has no store); a P-256 CA in
+#                                   a chain with none is counted in the crypto
+#                                   report's new chrome_p256_ca_private, not in
+#                                   chrome_p256_ca, and its asset has
+#                                   p256_ca_private true. Each asset carries
+#                                   name (subject CN, else first DNS name, else
+#                                   managed domain); the CSV gains a last
+#                                   column, name.
 #
 # Bump the MINOR when the surface grows in a way a caller can ignore: a new
 # endpoint, a new field on a response, a new optional request field. Bump the
@@ -1000,7 +1013,7 @@ METADATA_SCHEMA_VERSION = 1
 # snapshot lists these), a route with no 2xx answer (listed with its reason), the
 # dashboard's /api/web/ calls, or a change of MEANING with the structure
 # unchanged: for those, read the rule and move the number yourself.
-API_CONTRACT_VERSION = '2.83'
+API_CONTRACT_VERSION = '2.84'
 
 # Protocols the deployment probe can speak. A domain fact, not an API one: the
 # service validates against it and modules/api/tls_probe drives it (#672 — it

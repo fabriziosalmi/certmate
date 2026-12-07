@@ -49,9 +49,9 @@
         <div class="px-6 py-3 border-b border-gray-100 dark:border-white/5 flex items-center justify-between flex-wrap gap-2">
             <span class="text-sm font-medium text-foreground"><i aria-hidden="true" class="fas fa-shield mr-2 text-muted"></i>Cryptographic readiness</span>
             <div class="flex items-center gap-2">
-                <a href="/api/inventory/crypto-report?format=csv" class="px-2.5 py-1.5 text-xs bg-surface-2 text-muted rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600 transition" title="Download CSV"><i aria-hidden="true" class="fas fa-file-csv mr-1"></i>CSV</a>
-                <a href="/api/inventory/crypto-report" target="_blank" rel="noopener" class="px-2.5 py-1.5 text-xs bg-surface-2 text-muted rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600 transition" title="View JSON"><i aria-hidden="true" class="fas fa-file-code mr-1"></i>JSON</a>
-                <a href="/inventory/crypto-report" target="_blank" rel="noopener" class="px-2.5 py-1.5 text-xs bg-surface-2 text-primary rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600 transition" title="Open the printable readiness report"><i aria-hidden="true" class="fas fa-file-pdf mr-1"></i>Report</a>
+                <a id="cryptoCsv" href="/api/inventory/crypto-report?format=csv&amp;include_superseded=false" class="px-2.5 py-1.5 text-xs bg-surface-2 text-muted rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600 transition" title="Download CSV"><i aria-hidden="true" class="fas fa-file-csv mr-1"></i>CSV</a>
+                <a id="cryptoJson" href="/api/inventory/crypto-report?include_superseded=false" target="_blank" rel="noopener" class="px-2.5 py-1.5 text-xs bg-surface-2 text-muted rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600 transition" title="View JSON"><i aria-hidden="true" class="fas fa-file-code mr-1"></i>JSON</a>
+                <a id="cryptoReport" href="/inventory/crypto-report" target="_blank" rel="noopener" class="px-2.5 py-1.5 text-xs bg-surface-2 text-primary rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600 transition" title="Open the printable readiness report"><i aria-hidden="true" class="fas fa-file-pdf mr-1"></i>Report</a>
             </div>
         </div>
         <div class="grid grid-cols-2 md:grid-cols-4 gap-px bg-gray-100 dark:bg-white/5">

@@ -115,6 +115,19 @@ What CertMate shows, since API contract 2.83:
   image's probe reads it since 2.83. A root the server does not send is not read, so a P-256
   root that only the browser adds is not seen.
 - One certificate served under different chains keeps the last one seen.
+- Since 2.84, a private CA is left out, as the rule leaves it out. Each CA certificate in a
+  chain is checked against Mozilla's root store (certifi), which holds nearly the same roots
+  as the Chrome Root Store, not exactly the same ones: whether it is one of those roots or is
+  signed by one, by its signature, not by its name. A chain with none of them leads to a
+  private root: its P-256 CA certificates are still named, with "private CA, not affected",
+  and counted apart (`chrome_p256_ca_private`). Measured on 7 December 2026 on CertMate's
+  end-to-end bench, whose step-ca root and intermediate are P-256: 2.83 counted 22 of 22
+  certificates as caught, all from that private CA. A chain recorded before 2.84 is counted as
+  caught until it is seen again: CertMate records the certificates it holds at startup and on
+  every issuance or renewal, and probed ones on every discovery sweep.
+- The report page and its CSV and JSON leave out superseded certificates, as Inventory does by
+  default; `?include_superseded=true` on the page keeps them. Before 2.84 the page counted them:
+  on the same bench, 334 certificates, 312 of them superseded.
 
 Measured on 6 December 2026 by reading the chains servers sent, with OpenSSL 3 and the
 `cryptography` package:

@@ -258,7 +258,9 @@ def test_the_csv_downloads_and_the_json_opens_as_help_says(app_client):
     js = app_client.get('/api/inventory/crypto-report')
     assert js.status_code == 200 and 'attachment' not in js.headers.get('Content-Disposition', '')
     inventory = (REPO / 'templates' / 'inventory.html').read_text(encoding='utf-8')
-    json_link = re.search(r'<a href="/api/inventory/crypto-report"([^>]*)>', inventory).group(1)
+    # Its href follows the Inventory's superseded switch (static/js/inventory.js), so find it by id.
+    json_link = re.search(r'<a id="cryptoJson" href="/api/inventory/crypto-report[^"]*"([^>]*)>',
+                          inventory).group(1)
     assert 'target="_blank"' in json_link
     text = _text(HELP)
     assert 'CSV downloads the table of certificates' in text and 'JSON opens the whole report in a new tab' in text

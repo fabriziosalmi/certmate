@@ -112,6 +112,29 @@ CHROME_P256_CA_NOTE = (
     'to a root in the Chrome Root Store: a CA certificate above it has an ECDSA P-256 key. '
     'Renewing from the same CA chain does not help; get one whose CA certificates have no '
     'P-256 key. A private CA is not affected.')
+CHROME_P256_PRIVATE_NOTE = (
+    'A CA certificate above it has an ECDSA P-256 key, but its chain does not lead to a '
+    'public root (Mozilla\'s root store, which holds nearly the same roots as Chrome\'s): '
+    'a private CA is not affected by Chrome\'s P-256 CA rule.')
+
+
+def _chain_is_private(chain_cas):
+    """Whether every CA certificate seen was checked and none is, or is signed by, a public root.
+
+    A chain recorded before the check existed has no ``under_public_root``; it is not
+    called private, so it is still counted as caught until it is seen again."""
+    flags = [(entry or {}).get('under_public_root') for entry in chain_cas or []]
+    return bool(flags) and all(flag is False for flag in flags)
+
+
+def _display_name(record):
+    """What to call a certificate: its subject CN, else its first DNS name, else its domain.
+
+    A certificate certbot asked for has its names in the SAN only, with an empty
+    subject, so the CN alone left most rows of a CertMate inventory unnamed."""
+    sans = record.get('san_dns') or []
+    return (record.get('subject_cn') or (sans[0] if sans else None)
+            or record.get('managed_domain'))
 
 
 def _p256_cas(chain_cas):
@@ -197,9 +220,11 @@ def build_crypto_report(records, generated_at=None):
             CLASS_PQC: 0, CLASS_UNKNOWN: 0,
         },
         # Chrome's P-256 CA rule: certificates with a P-256 CA key in the chain last seen
-        # above them, and certificates with no chain seen, which this cannot judge.
+        # above them that leads to a public root, those whose chain leads to a private
+        # root (not affected), and those with no chain seen, which this cannot judge.
         'chrome_p256_ca_cutoff': CHROME_P256_CA_CUTOFF,
         'chrome_p256_ca': 0,
+        'chrome_p256_ca_private': 0,
         'chrome_p256_ca_unknown': 0,
         'assets': [],
     }
@@ -241,14 +266,18 @@ def build_crypto_report(records, generated_at=None):
         report['by_classification'][overall] = report['by_classification'].get(overall, 0) + 1
 
         p256_cas = _p256_cas(record.get('chain_cas'))
+        p256_private = bool(p256_cas) and _chain_is_private(record.get('chain_cas'))
         if p256_cas is None:
             report['chrome_p256_ca_unknown'] += 1
+        elif p256_private:
+            report['chrome_p256_ca_private'] += 1
         elif p256_cas:
             report['chrome_p256_ca'] += 1
 
         report['assets'].append({
             'fingerprint': record.get('fingerprint'),
             'subject_cn': record.get('subject_cn'),
+            'name': _display_name(record),
             'key_algorithm': key.get('type'),
             'key_size': key.get('size'),
             'key_curve': key.get('curve'),
@@ -264,7 +293,10 @@ def build_crypto_report(records, generated_at=None):
             'not_after': record.get('not_after'),
             # None: no CA certificate was seen above it. [] : none of them is P-256.
             'p256_ca_in_chain': p256_cas,
-            'chrome_p256_ca_note': CHROME_P256_CA_NOTE if p256_cas else None,
+            # True: the P-256 CA certificates lead to a private root, which the rule does not reach.
+            'p256_ca_private': p256_private,
+            'chrome_p256_ca_note': (CHROME_P256_PRIVATE_NOTE if p256_private
+                                    else CHROME_P256_CA_NOTE if p256_cas else None),
         })
 
     return report
@@ -285,6 +317,8 @@ _CSV_COLUMNS = (
     'subject_cn', 'fingerprint', 'key_algorithm', 'key_size', 'key_curve',
     'signature_algorithm', 'classification', 'quantum_vulnerable', 'managed',
     'source', 'not_after', 'deprecation', 'p256_ca_in_chain',
+    # Last, so a reader that takes the columns by position is not shifted.
+    'name',
 )
 
 
@@ -315,5 +349,7 @@ def report_to_csv(report):
         # 'no chain seen' and 'none' are different answers; a list is joined into one cell.
         row['p256_ca_in_chain'] = ('no chain seen' if p256 is None
                                    else _csv_safe('; '.join(p256)) if p256 else 'none')
+        if p256 and asset.get('p256_ca_private'):
+            row['p256_ca_in_chain'] += ' (private CA, not affected)'
         writer.writerow(row)
     return buf.getvalue()
