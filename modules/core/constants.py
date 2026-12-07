@@ -996,6 +996,22 @@ METADATA_SCHEMA_VERSION = 1
 #                                   key_classification) and key_detail, all
 #                                   null when there is no certificate to read
 #                                   (#1578). New fields; nothing else changes.
+#                                   2.86, MINOR: POST /api/deploy/test/<hook_id>
+#                                   takes no body (#1582): no body runs the hook
+#                                   for test.example.com, as {} does, where it
+#                                   answered 500. A body, when there is one,
+#                                   must be a JSON object sent as
+#                                   application/json; anything else is a 400 and
+#                                   the hook does not run. A body of [], "", 0,
+#                                   false or null answered 200 and ran the hook
+#                                   for test.example.com; a form or malformed
+#                                   body, a JSON object sent as another type,
+#                                   and any other JSON value answered 500. The
+#                                   rule below calls a changed status MAJOR;
+#                                   counted MINOR as 2.38 and 2.73 counted
+#                                   theirs: the dashboard always sends an
+#                                   object, and none of those bodies is a way to
+#                                   ask for the default domain.
 #
 # Bump the MINOR when the surface grows in a way a caller can ignore: a new
 # endpoint, a new field on a response, a new optional request field. Bump the
@@ -1021,7 +1037,7 @@ METADATA_SCHEMA_VERSION = 1
 # snapshot lists these), a route with no 2xx answer (listed with its reason), the
 # dashboard's /api/web/ calls, or a change of MEANING with the structure
 # unchanged: for those, read the rule and move the number yourself.
-API_CONTRACT_VERSION = '2.85'
+API_CONTRACT_VERSION = '2.86'
 
 # Protocols the deployment probe can speak. A domain fact, not an API one: the
 # service validates against it and modules/api/tls_probe drives it (#672 — it
