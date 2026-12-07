@@ -276,7 +276,11 @@ rather than written by hand:
   "renews_at": "2026-11-03T08:41:10Z",
   "expiry_status": "ok",
   "not_before": "2026-09-01T09:17:12Z",
-  "public_key_algorithm": "ECDSA",
+  "key_algorithm": "ECDSA",
+  "key_size": 256,
+  "key_curve": "secp256r1",
+  "key_classification": "acceptable",
+  "key_detail": "elliptic curve secp256r1",
   "private_key_present": true,
   "private_key_state": "present",
   "reissue_required": false,
@@ -348,7 +352,6 @@ A certificate with no private key beside it cannot complete a handshake, and
 
 | field | meaning |
 | :--- | :--- |
-| `public_key_algorithm` | The leaf certificate public key algorithm, for example `RSA`, `ECDSA` or `Ed25519`. RSA includes RSA-PSS. Null for a missing or unreadable certificate or an unrecognised algorithm. Since API contract 2.80. |
 | `private_key_state` | `present`, `missing`, `mismatched`, `unknown`, or `external`. |
 | `private_key_present` | Whether a key was found. `null` when it was not looked for. |
 | `usable` | `exists` AND a matching key. `null` when the storage backend does not fetch key material on this path and says so, which today means Azure Key Vault. |
@@ -363,6 +366,38 @@ does not force renewal.
 `missing` and `mismatched` force `needs_renewal`, because a certificate that
 cannot serve TLS has nothing to wait for. Restoring a share-safe backup
 produces certificates with no key, which is the case this exists for.
+
+##### What key does it have?
+
+The certificate's public key, read and classified the way the
+[cryptographic readiness report](#cryptographic-readiness-report) reads it, so a
+certificate reads the same in both. Since API contract **2.85**.
+
+| field | meaning |
+| :--- | :--- |
+| `key_algorithm` | `RSA`, `ECDSA`, `Ed25519`, `Ed448`, `DSA`, `ML-DSA-44`, `ML-DSA-65`, `ML-DSA-87`, or `Unknown` for a key that cannot be read or named. |
+| `key_size` | Bits: the modulus for RSA and DSA, the curve size for ECDSA, `256` for Ed25519, `448` for Ed448. `null` for ML-DSA, whose parameter set is its name, and for `Unknown`. |
+| `key_curve` | The curve of an ECDSA key, named as the `cryptography` library names it (`secp256r1`, `secp384r1`, `secp521r1`, or another curve the key is on). `null` for every other algorithm. |
+| `key_classification` | `weak`, `acceptable`, `modern`, `pqc` or `unknown`, the table below. The same value as the report's `key_classification` for the same certificate. |
+| `key_detail` | Why the key has its class, in the report's words: the table below, where `<bits>` is `key_size` and `<curve>` is `key_curve`. |
+
+All five are `null` when there is no certificate to read: none on disk, or one
+that does not parse. A certificate whose key cannot be loaded is still read: its
+key is `Unknown` and its expiry is there.
+
+| `key_classification` | the key | `key_detail` |
+| :--- | :--- | :--- |
+| `weak` | RSA under 2048 bits, ECDSA on a curve other than P-256, P-384 and P-521, or DSA | `RSA <bits>-bit is below 2048-bit`, `elliptic curve <curve> below P-256`, `DSA is deprecated` |
+| `acceptable` | RSA from 2048 bits, or ECDSA on P-256, P-384 or P-521 | `RSA <bits>-bit`, `elliptic curve <curve>` |
+| `modern` | Ed25519 or Ed448 | `Ed25519`, `Ed448` |
+| `pqc` | ML-DSA-44, ML-DSA-65 or ML-DSA-87 | `ML-DSA-44 (post-quantum)`, `ML-DSA-65 (post-quantum)`, `ML-DSA-87 (post-quantum)` |
+| `unknown` | `key_algorithm` is `Unknown` | `Unknown` |
+
+The class is the key's alone. The report's `classification` is the worse of the
+key and the signature, so a certificate signed with SHA-1 is `weak` there and
+can be `acceptable` here. The dashboard shows the key under each certificate's
+name and in its details, as `RSA 2048`, `ECDSA P-256`, `Ed25519`, `ML-DSA-65` or
+`Unknown`, and marks only a `weak` one, with `key_detail` on hover.
 
 ##### When will it renew?
 

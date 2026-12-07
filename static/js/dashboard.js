@@ -1178,10 +1178,23 @@
         return '<span class="text-muted">\u2014</span>';
     }
 
-    function certificateKeyTypeBadge(algorithm) {
-        return algorithm === 'RSA'
-            ? CertMate.statusBadge('warning', 'fa-triangle-exclamation', 'RSA', 'RSA public key')
-            : CertMate.statusBadge('neutral', 'fa-key', algorithm || 'Unknown', 'Certificate public key type');
+    // The certificate's public key as the crypto report reads it (#1578):
+    // key_algorithm, key_size, key_curve, key_classification, key_detail.
+    // Neutral, like the report's Acceptable, so an ordinary RSA or ECDSA estate
+    // is not a list of warnings; amber only for a key the report calls weak,
+    // with the report's reason on hover. The size is said where the name does
+    // not carry it, and an ECDSA curve by its NIST name where it has one.
+    var KEY_CURVE_NAMES = {secp256r1: 'P-256', prime256v1: 'P-256', secp384r1: 'P-384', secp521r1: 'P-521'};
+    var KEY_SIZE_SAID = {RSA: true, DSA: true};
+    function certificateKeyBadge(cert) {
+        var algorithm = cert.key_algorithm;
+        var label = (!algorithm || algorithm === 'Unknown') ? 'Unknown'
+            : cert.key_curve ? algorithm + ' ' + (KEY_CURVE_NAMES[cert.key_curve] || cert.key_curve)
+            : (KEY_SIZE_SAID[algorithm] && cert.key_size) ? algorithm + ' ' + cert.key_size
+            : algorithm;
+        return cert.key_classification === 'weak'
+            ? CertMate.statusBadge('warning', 'fa-triangle-exclamation', label, cert.key_detail)
+            : CertMate.statusBadge('neutral', 'fa-key', label, 'Public key');
     }
 
     function displayCertificates(certificates) {
@@ -1295,7 +1308,7 @@
             }
 
             var daysKnown = cert.days_until_expiry !== null && cert.days_until_expiry !== undefined;
-            var keyTypeBadge = rowRaw(certificateKeyTypeBadge(cert.public_key_algorithm));
+            var keyBadge = rowRaw(certificateKeyBadge(cert));
             var isExpired = hasExpired(cert);
             var isExpiringSoon = !isExpired && isExpiring(cert);
             var isOverdueRow = isExpiringSoon && isOverdue(cert);
@@ -1412,7 +1425,7 @@
                         <i class="fas ${rowRaw(lockIcon)} ${rowRaw(lockColor)} mr-2 text-sm shrink-0" aria-hidden="true"></i>
                         <div class="min-w-0">
                             ${nameButton(title)}
-                            <div class="mt-1">${keyTypeBadge}</div>
+                            <div class="mt-1" data-key-badge>${keyBadge}</div>
                             ${ipHint}
                             ${aliasHint}
                             ${renewalFailedHint}
@@ -1888,7 +1901,7 @@
                 (cert.ip_address ? detailRow('IP address', '<span class="font-mono break-all">' + escapeHtml(cert.ip_address) + '</span>') : '') +
                 // A certificate named apart from the host it is served at (#854).
                 (cert.host && cert.host !== cert.domain && !cert.ip_address ? detailRow('Host', '<span class="font-mono break-all">' + escapeHtml(cert.host) + '</span>') : '') +
-                detailRow('Key type', certificateKeyTypeBadge(cert.public_key_algorithm)) +
+                detailRow('Public key', certificateKeyBadge(cert)) +
                 (providerLabel ? detailRow('DNS Provider', providerCell) : '') +
                 // Always rendered, unlike the row above it. The panel is where
                 // an operator goes to ask "what is this certificate", and

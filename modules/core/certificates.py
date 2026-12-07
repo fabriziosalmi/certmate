@@ -29,10 +29,12 @@ import urllib.request
 from pathlib import Path
 from typing import ClassVar
 from cryptography import x509
+from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.primitives import hashes
-from cryptography.x509.oid import ObjectIdentifier, PublicKeyAlgorithmOID
 from .ca_manager import CAManager, resolve_ca_account
 from .cert_labels import tags_from_metadata
+from .cert_probe import _public_key_info
+from .crypto_report import _classify_key
 from .shell import ShellExecutor, redact_command
 from .dns_strategies import (DNSStrategyFactory, HTTP01Strategy, PrevalidatedStrategy, acme_webroot_dir,
                              check_certbot_plugin_installed, clamp_propagation_seconds,
@@ -67,18 +69,35 @@ from .utils import (
 
 logger = logging.getLogger(__name__)
 
-# SubjectPublicKeyInfo algorithms, independent of the issuer's signature.
-_PUBLIC_KEY_ALGORITHMS = {
-    PublicKeyAlgorithmOID.RSAES_PKCS1_v1_5: 'RSA',
-    PublicKeyAlgorithmOID.RSASSA_PSS: 'RSA',
-    PublicKeyAlgorithmOID.EC_PUBLIC_KEY: 'ECDSA',
-    PublicKeyAlgorithmOID.ED25519: 'Ed25519',
-    PublicKeyAlgorithmOID.ED448: 'Ed448',
-    PublicKeyAlgorithmOID.DSA: 'DSA',
-    ObjectIdentifier('2.16.840.1.101.3.4.3.17'): 'ML-DSA-44',
-    ObjectIdentifier('2.16.840.1.101.3.4.3.18'): 'ML-DSA-65',
-    ObjectIdentifier('2.16.840.1.101.3.4.3.19'): 'ML-DSA-87',
-}
+#: The key fields of a certificate answer (#1578), all null when there is no
+#: certificate to read: none on disk, or one that does not parse.
+_NO_KEY = dict.fromkeys(
+    ('key_algorithm', 'key_size', 'key_curve', 'key_classification', 'key_detail'))
+
+
+def _leaf_key(cert):
+    """The leaf's public key, read and classified as the crypto report does (#1578).
+
+    The reader is the inventory's (cert_probe) and the classifier the crypto
+    report's, so a certificate reads the same in the list as in the report: its
+    ``key_classification`` there is ``key_classification`` here. A key that
+    cryptography cannot load is Unknown, like one it loads and cannot name. It
+    does not make the certificate unreadable: its expiry is still read.
+    """
+    try:
+        key = _public_key_info(cert)
+    except (UnsupportedAlgorithm, ValueError):
+        key = {'type': 'Unknown', 'size': None, 'curve': None}
+    classification, _quantum_vulnerable, detail = _classify_key(
+        key['type'], key['size'], key['curve'])
+    return {
+        'key_algorithm': key['type'],
+        'key_size': key['size'],
+        'key_curve': key['curve'],
+        'key_classification': classification,
+        'key_detail': detail,
+    }
+
 
 #: The prefixes a failed certbot run is raised with. The API strips the
 #: creation one before adding its own (resources_lifecycle), so both sides
@@ -2889,7 +2908,7 @@ class CertificateManager:
                     not_before, expiry_date, renewal_threshold_days, now_utc,
                     None if external else renew_instant),
                 'not_before': renewal_policy.stamp(not_before),
-                'public_key_algorithm': _PUBLIC_KEY_ALGORITHMS.get(cert.public_key_algorithm_oid),
+                **_leaf_key(cert),
                 'private_key_present': _private_key_present(key_state),
                 'private_key_state': key_state,
                 'reissue_required': self._reissue_required(domain, key_state),
@@ -2954,7 +2973,7 @@ class CertificateManager:
             'seconds_left': None,
             'expired': None,
             'needs_renewal': True,
-            'public_key_algorithm': None,
+            **_NO_KEY,
             'private_key_present': _private_key_present(key_state),
             'private_key_state': key_state,
             'reissue_required': self._reissue_required(domain, key_state),
@@ -3008,7 +3027,7 @@ class CertificateManager:
             'seconds_left': None,
             'expired': None,
             'needs_renewal': False,
-            'public_key_algorithm': None,
+            **_NO_KEY,
             'dns_provider': dns_provider,
             # An IP certificate being issued is listed by its address too.
             'ip_address': ip_for_cert_name(domain),

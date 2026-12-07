@@ -988,9 +988,14 @@ METADATA_SCHEMA_VERSION = 1
 #                                   name (subject CN, else first DNS name, else
 #                                   managed domain); the CSV gains a last
 #                                   column, name.
-#                                   2.85, MINOR: certificate list and detail
-#                                   responses include public_key_algorithm
-#                                   (#1578).
+#                                   2.85, MINOR: a certificate (GET
+#                                   /api/certificates and its detail) carries
+#                                   its public key as the crypto report reads
+#                                   it: key_algorithm, key_size, key_curve,
+#                                   key_classification (the report's
+#                                   key_classification) and key_detail, all
+#                                   null when there is no certificate to read
+#                                   (#1578). New fields; nothing else changes.
 #
 # Bump the MINOR when the surface grows in a way a caller can ignore: a new
 # endpoint, a new field on a response, a new optional request field. Bump the

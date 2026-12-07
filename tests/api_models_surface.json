@@ -583,6 +583,28 @@
     "ip_address": {
      "type": "string"
     },
+    "key_algorithm": {
+     "type": "string"
+    },
+    "key_classification": {
+     "enum": [
+      "acceptable",
+      "modern",
+      "pqc",
+      "unknown",
+      "weak"
+     ],
+     "type": "string"
+    },
+    "key_curve": {
+     "type": "string"
+    },
+    "key_detail": {
+     "type": "string"
+    },
+    "key_size": {
+     "type": "integer"
+    },
     "last_renewal_attempt": {},
     "latest_issuance": {
      "type": "string"
@@ -603,9 +625,6 @@
      "type": "boolean"
     },
     "private_key_state": {
-     "type": "string"
-    },
-    "public_key_algorithm": {
      "type": "string"
     },
     "reissue_required": {

@@ -985,6 +985,21 @@
     "[].ip_address": [
      "str"
     ],
+    "[].key_algorithm": [
+     "str"
+    ],
+    "[].key_classification": [
+     "str"
+    ],
+    "[].key_curve": [
+     "str"
+    ],
+    "[].key_detail": [
+     "str"
+    ],
+    "[].key_size": [
+     "int"
+    ],
     "[].last_renewal_attempt": [
      "dict"
     ],
@@ -1022,9 +1037,6 @@
      "bool"
     ],
     "[].private_key_state": [
-     "str"
-    ],
-    "[].public_key_algorithm": [
      "str"
     ],
     "[].reissue_required": [
@@ -1181,6 +1193,21 @@
     "ip_address": [
      "null"
     ],
+    "key_algorithm": [
+     "str"
+    ],
+    "key_classification": [
+     "str"
+    ],
+    "key_curve": [
+     "str"
+    ],
+    "key_detail": [
+     "str"
+    ],
+    "key_size": [
+     "int"
+    ],
     "last_renewal_attempt": [
      "null"
     ],
@@ -1197,9 +1224,6 @@
      "bool"
     ],
     "private_key_state": [
-     "str"
-    ],
-    "public_key_algorithm": [
      "str"
     ],
     "reissue_required": [
