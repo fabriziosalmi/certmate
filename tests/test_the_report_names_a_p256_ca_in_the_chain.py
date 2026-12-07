@@ -32,6 +32,24 @@ from modules.core.inventory_held import HeldCertificatesInInventory
 
 pytestmark = [pytest.mark.unit]
 
+# The roots these tests make stand for public ones, as GTS Root R4 or ISRG Root X2 would:
+# the rule only reaches chains to a public root (a private CA is
+# tests/test_a_private_ca_is_not_caught_by_the_p256_rule.py).
+_PUBLIC_ROOTS = []
+
+
+@pytest.fixture(autouse=True)
+def _test_roots_are_public(monkeypatch):
+    _PUBLIC_ROOTS.clear()
+
+    def store():
+        by_subject = {}
+        for root in _PUBLIC_ROOTS:
+            by_subject.setdefault(root.subject.public_bytes(), []).append(root)
+        return {root.fingerprint(hashes.SHA256()) for root in _PUBLIC_ROOTS}, by_subject
+
+    monkeypatch.setattr(cert_probe, '_public_roots', store)
+
 
 def _cert(cn, key, issuer_cn=None, issuer_key=None, ca=False, san=None):
     now = datetime.now(UTC)
@@ -59,6 +77,7 @@ def _chain(ca_curve, leaf_cn='example.com'):
     inter_key = ec.generate_private_key(ca_curve)
     leaf_key = ec.generate_private_key(ec.SECP256R1())
     root = _cert('Test Root', root_key, ca=True)
+    _PUBLIC_ROOTS.append(root)
     inter = _cert('Test Issuing CA', inter_key, 'Test Root', root_key, ca=True)
     leaf = _cert(leaf_cn, leaf_key, 'Test Issuing CA', inter_key, san=[leaf_cn])
     return leaf, inter, root, leaf_key
@@ -105,6 +124,7 @@ def test_a_p256_leaf_under_p384_cas_is_not_caught():
 def test_a_p256_root_is_caught_too():
     root_key = ec.generate_private_key(ec.SECP256R1())
     root = _cert('P-256 Root', root_key, ca=True)
+    _PUBLIC_ROOTS.append(root)
     leaf = _cert('example.com', ec.generate_private_key(ec.SECP384R1()), 'P-256 Root', root_key)
     report = build_crypto_report([_record(leaf, chain_ca_entries(_pem(root)))])
 

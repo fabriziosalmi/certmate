@@ -38,10 +38,11 @@ Safety:
   never be stalled or aborted by one bad target.
 
 No new dependencies: only the standard library plus ``cryptography`` (already a
-CertMate dependency).
+CertMate dependency) and ``certifi``'s root bundle, which ``requests`` brings.
 """
 
 import base64
+import functools
 import ipaddress
 import logging
 import os
@@ -49,8 +50,11 @@ import socket
 import ssl
 import urllib.parse
 import urllib.request
+import warnings
 
 from cryptography import x509
+from cryptography.exceptions import InvalidSignature
+from cryptography.utils import CryptographyDeprecationWarning
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import (
     dsa, ec, ed448, ed25519, mldsa, rsa,
@@ -584,17 +588,76 @@ def _match_dns_name(pattern, host):
     return False
 
 
+@functools.lru_cache(maxsize=1)
+def _public_roots():
+    """The public roots CertMate can check a chain against, or None when it has none.
+
+    Chrome's P-256 CA rule only reaches chains to a root in the Chrome Root Store.
+    CertMate holds no copy of that store; it holds Mozilla's, through certifi, which
+    requests already brings. The two hold nearly the same roots, not exactly the
+    same ones. Returns (fingerprints, roots by DER-encoded subject)."""
+    try:
+        import certifi
+        with open(certifi.where(), 'rb') as bundle:
+            pem = bundle.read()
+    except (ImportError, OSError) as error:
+        logger.warning("No public root store to check chains against: %s", error)
+        return None
+    # One by one, so a root this cryptography refuses (the bundle holds one with a
+    # negative serial number, which it only warns about today) costs that root alone.
+    roots = []
+    marker = b'-----END CERTIFICATE-----'
+    for block in pem.split(marker)[:-1]:
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter('ignore', CryptographyDeprecationWarning)
+                roots.append(x509.load_pem_x509_certificate(block + marker))
+        except ValueError:
+            continue
+    if not roots:
+        logger.warning("No public root store to check chains against: certifi's bundle is empty")
+        return None
+    by_subject = {}
+    for root in roots:
+        by_subject.setdefault(root.subject.public_bytes(), []).append(root)
+    return {root.fingerprint(hashes.SHA256()) for root in roots}, by_subject
+
+
+def _under_public_root(cert):
+    """Whether *cert* is a public root or is signed by one; None when there is no store.
+
+    A signature is checked, not only a name, so a private CA named like a public
+    root is not taken for one."""
+    store = _public_roots()
+    if store is None:
+        return None
+    fingerprints, by_subject = store
+    if cert.fingerprint(hashes.SHA256()) in fingerprints:
+        return True
+    for root in by_subject.get(cert.issuer.public_bytes(), ()):
+        try:
+            cert.verify_directly_issued_by(root)
+        except (ValueError, TypeError, InvalidSignature):
+            continue
+        return True
+    return False
+
+
 def _chain_entry(cert):
     """One chain element's summary: subject CN, issuer CN, SHA-256 fingerprint and key.
 
     The key is there for the CA certificates: Chrome blocks a chain whose CA
     certificates include an ECDSA P-256 key from 2027-03-15 (crypto_report), and
-    that is a fact about the chain, not about the leaf."""
+    that is a fact about the chain, not about the leaf. ``under_public_root`` says
+    whether the certificate is a public root or is signed by one (None: no root
+    store to check against); a chain with none of them leads to a private CA,
+    which the rule does not reach."""
     return {
         'subject_cn': _first_cn(cert.subject),
         'issuer_cn': _first_cn(cert.issuer),
         'fingerprint_sha256': cert.fingerprint(hashes.SHA256()).hex(),
         'key': _public_key_info(cert),
+        'under_public_root': _under_public_root(cert),
     }
 
 

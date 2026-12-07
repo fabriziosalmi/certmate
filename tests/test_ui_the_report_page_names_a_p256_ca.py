@@ -88,3 +88,45 @@ def test_no_caught_certificate_leaves_the_card_neutral_and_says_no_rule(browser_
     assert card.inner_text().strip() == '0'
     assert card.evaluate('el => getComputedStyle(el).color') == foreground
     assert page.inner_text('#reportChrome').strip() == ''
+
+
+def _private_ca(cn):
+    return {**_ca(cn, P256), 'under_public_root': False}
+
+
+def test_a_private_ca_is_named_in_grey_and_not_counted(browser_page):
+    """Measured on the e2e bench, 2026-12-07: a step-ca chain (P-256) was counted as caught."""
+    page = browser_page
+    private = _record(4, [_private_ca('E2E Intermediate CA'), _private_ca('E2E Root CA')])
+    _open(page, [CAUGHT, private])
+
+    assert _card(page).inner_text().strip() == '1'
+    cell = _cell(page, 'site4.example.test')
+    assert cell.inner_text().strip() == 'E2E Intermediate CA, E2E Root CA (private CA, not affected)'
+    assert cell.locator('span').evaluate('el => getComputedStyle(el).color') != \
+        _cell(page, 'site1.example.test').locator('span').evaluate('el => getComputedStyle(el).color')
+    assert '1 certificate has a P-256 CA key in a chain to a private root' in page.inner_text('#reportChrome')
+
+
+def test_the_page_leaves_superseded_certificates_out_unless_asked(browser_page):
+    """Measured on the e2e bench, 2026-12-07: the page counted 334 certificates, 312 of them superseded."""
+    page = browser_page
+    _open(page, [CAUGHT])
+    asked = page.evaluate("performance.getEntriesByType('resource').map(e => e.name)"
+                          ".filter(n => n.includes('/api/inventory/crypto-report'))")
+
+    assert asked and all('include_superseded=false' in url for url in asked)
+    assert 'include_superseded=false' in page.get_attribute('#reportCsv', 'href')
+    assert 'include_superseded=false' in page.get_attribute('#reportJson', 'href')
+    assert 'superseded ones left out' in page.inner_text('#reportMeta')
+
+
+def test_a_certificate_with_no_cn_is_named_by_its_first_dns_name(browser_page):
+    page = browser_page
+    nameless = {**_record(5, [_ca('YE1', P384)]), 'subject_cn': None,
+                'san_dns': ['p256-test.certmate.org']}
+    _open(page, [nameless])
+
+    first_cell = page.locator('#reportAssets tr', has_text='p256-test.certmate.org').locator('td').nth(0)
+    assert first_cell.inner_text().strip() == 'p256-test.certmate.org'
+    assert '(no CN)' not in page.inner_text('#reportAssets')
