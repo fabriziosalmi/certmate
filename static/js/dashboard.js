@@ -315,85 +315,17 @@
     }
 
     function updateStats(certificates) {
-        // Ensure certificates is an array
         if (!Array.isArray(certificates)) {
-            certificates = []; // Fallback to empty array
+            certificates = [];
         }
 
-        var total = certificates.length;
-        var valid = certificates.filter(isValid).length;
-        var keyless = certificates.filter(lostItsKey).length;
-        var overdue = certificates.filter(function (cert) { return cert.exists && isOverdue(cert); }).length;
-        var due = certificates.filter(function (cert) { return cert.exists && isDue(cert); }).length;
-        var expired = certificates.filter(function (cert) { return cert.exists && hasExpired(cert); }).length;
-
-        var statsContainer = document.getElementById('statsCards');
-
-        // Reactive KPI tile: a hero number with the label above it and a
-        // discreet icon accent, plus a left accent bar + surface tint that
-        // light up only when the metric needs action — so the most urgent
-        // number draws the eye the moment the dashboard loads. The old layout
-        // pushed the label and icon to opposite corners (justify-between) with
-        // no link between the three elements; this groups them and adds meaning.
-        //
-        // A tile with a `filter` is a button that presses that status chip
-        // (P73): the number and the rows the click shows are one count. The
-        // "No key" tile has no chip of its own and stays a plain segment.
-        function statCard(label, value, state, iconClass, valueId, subtitle, filter) {
-            var valColor = ({
-                headline: 'text-foreground',
-                neutral:  'text-muted',
-                good:     'text-success-fg',
-                warn:     'text-warning-fg',
-                danger:   'text-danger-fg',
-                info:     'text-info-fg'
-            })[state] || 'text-foreground';
-            // Compact KPI segment: number + label on ONE line ("7 TOTAL"), sized
-            // to the toggle's height. State shows in the number colour; the old
-            // subtitle becomes a hover title since there's no room to print it.
-            var tag = filter ? 'button' : 'div';
-            return '<' + tag + (filter ? ' type="button" data-click="setStatusFilter" data-args=\'["' + filter + '"]\'' : '') +
-                ' class="flex items-baseline gap-1.5 px-2.5 py-3' + (filter ? ' text-left hover:bg-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary' : '') + '"' +
-                (subtitle ? ' title="' + CertMate.escapeHtml(subtitle) + '"' : '') + '>' +
-                '<span class="text-lg font-bold leading-none tabular-nums ' + valColor + '"' + (valueId ? ' id="' + valueId + '"' : '') + '>' + value + '</span>' +
-                '<span class="text-[10px] font-medium text-muted uppercase tracking-wider">' + CertMate.escapeHtml(label) + '</span>' +
-                '</' + tag + '>';
-        }
-
-        // The third tile surfaces the MOST urgent lifecycle state. It becomes a
-        // red "Expired" tile when any cert has lapsed (expired was computed but
-        // never shown — those certs were invisible on the dashboard), a red
-        // "Overdue" tile once a renewal is overdue and an amber "Due" one once
-        // it is due, else a calm neutral one. Its title counts both renewal
-        // states, in the words the notifications page uses (P25).
-        var renewals = [];
-        if (overdue > 0) renewals.push(overdue + ' overdue');
-        if (due > 0) renewals.push(due + ' due');
-        renewals = renewals.join(' · ');
-        var attn;
-        if (expired > 0) {
-            attn = ['Expired', expired, 'danger', 'fa-circle-xmark text-danger-fg',
-                    renewals ? ('renew now · ' + renewals) : 'renew now', 'expired'];
-        } else if (keyless > 0) {
-            attn = ['No key', keyless, 'warn', 'fa-key text-warning-fg', 'reissue needed', null];
-        } else if (overdue > 0) {
-            attn = ['Overdue', overdue, 'danger', 'fa-circle-exclamation text-danger-fg', renewals, 'overdue'];
-        } else if (due > 0) {
-            attn = ['Due', due, 'warn', 'fa-triangle-exclamation text-warning-fg', renewals, 'due'];
-        } else {
-            attn = ['Due', 0, 'neutral', 'fa-triangle-exclamation text-muted', 'no renewal due', 'due'];
-        }
-
-        // Deployed counter removed by request — per-row deployment status still
-        // shows in the table's Deployment column.
-        statsContainer.innerHTML = [
-            statCard('Total', total, 'headline', 'fa-certificate text-blue-500 dark:text-blue-400', null, total === 1 ? 'certificate' : 'certificates', 'all'),
-            statCard('Valid', valid, valid > 0 ? 'good' : 'neutral', 'fa-circle-check ' + (valid > 0 ? 'text-success-fg' : 'text-muted'), null, valid + ' of ' + total + ' healthy', 'valid'),
-            statCard(attn[0], attn[1], attn[2], attn[3], null, attn[4], attn[5])
-        ].join('');
-
-        // Keep the status-filter chip counts in sync with the strip (phase 5).
-        var chipCounts = { all: total, valid: valid, overdue: overdue, due: due, expired: expired };
+        var chipCounts = {
+            all: certificates.length,
+            valid: certificates.filter(isValid).length,
+            overdue: certificates.filter(function (cert) { return cert.exists && isOverdue(cert); }).length,
+            due: certificates.filter(function (cert) { return cert.exists && isDue(cert); }).length,
+            expired: certificates.filter(function (cert) { return cert.exists && hasExpired(cert); }).length
+        };
         Object.keys(chipCounts).forEach(function (k) {
             var c = document.querySelector('[data-status-count="' + k + '"]');
             if (c) { c.textContent = chipCounts[k]; }

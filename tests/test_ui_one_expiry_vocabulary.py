@@ -1,5 +1,5 @@
-"""One expiry vocabulary across the dashboard, the inventory, the notifications
-page and the header.
+"""One expiry vocabulary across the dashboard, the inventory and the notifications
+page.
 
 UX perception audit, 2026-11-18 (#1511, batch B3):
 
@@ -14,8 +14,7 @@ UX perception audit, 2026-11-18 (#1511, batch B3):
   issued and how long it lives.
 * P73: the counters in the header did nothing when clicked, the status filter
   was gone after a reload, and site10 sorted before site2.
-* P65: the Client and ACME counters painted a zero red or green; the Server
-  counters mute it.
+* P65: the Client and ACME counters now mute zero.
 * P53: the bell's badge came four seconds after the page.
 * P09: the inventory cards counted calendar days while the pills and the filter
   used the renewal rule, so "≤ 7 days 2" filtered to nothing. The cards now
@@ -160,12 +159,9 @@ def test_an_overdue_renewal_is_red_overdue_and_a_due_one_amber_due_everywhere(pa
         assert heading.startswith(word + ' · '), (domain, heading)
         _close_detail(page)
 
-    # The header says the same, and each word has its own filter chip.
-    tile = page.locator('#statsCards > *').nth(2)
-    assert tile.inner_text().split() == ['1', 'OVERDUE'], tile.inner_text()
-    assert tile.get_attribute('title') == '1 overdue · 1 due', tile.get_attribute('title')
-    assert page.locator('[data-status-count="overdue"]').inner_text() == '1'
-    assert page.locator('[data-status-count="due"]').inner_text() == '1'
+    # Each word has its own list filter and count.
+    assert page.locator('[data-status-chip="overdue"]').inner_text().split() == ['Overdue', '1']
+    assert page.locator('[data-status-chip="due"]').inner_text().split() == ['Due', '1']
 
     # The notifications page: the same two words for its groups and its summary.
     page.goto(BASE_URL + '/notifications', wait_until='networkidle')
@@ -199,7 +195,7 @@ def test_the_same_days_left_says_why_one_is_overdue_and_the_other_valid(page):
     assert 'Issued ' + issued in banner and '6-day lifetime' in banner, banner
 
 
-# --- P73: the header counters filter, the filter is in the URL, names sort by number
+# --- P73: the list counters filter, the filter is in the URL, names sort by number
 
 def _pressed(page):
     return page.evaluate("() => Array.from(document.querySelectorAll('[data-status-chip]'))"
@@ -211,15 +207,15 @@ def _shown(page):
     return page.locator('#certificatesList tr[data-row-domain]').count()
 
 
-def test_a_header_counter_applies_its_filter(page):
+def test_a_list_counter_applies_its_filter(page):
     _dashboard(page)
 
-    for index, status, rows in ((1, 'valid', 3), (2, 'overdue', 1), (0, 'all', 5)):
-        tile = page.locator('#statsCards > *').nth(index)
-        assert tile.evaluate('(el) => el.tagName') == 'BUTTON', tile.evaluate('(el) => el.outerHTML')
-        tile.click()
+    for status, rows in (('valid', 3), ('overdue', 1), ('due', 1), ('expired', 0), ('all', 5)):
+        chip = page.locator(f'button[data-status-chip="{status}"]')
+        chip.click()
         assert _pressed(page) == [status], (status, _pressed(page))
-        assert _shown(page) == rows == int(tile.inner_text().split()[0]), (status, _shown(page))
+        count = int(chip.locator('[data-status-count]').inner_text())
+        assert _shown(page) == rows == count, (status, _shown(page), count)
 
 
 def test_the_status_filter_survives_a_reload(page):

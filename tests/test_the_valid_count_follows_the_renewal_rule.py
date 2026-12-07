@@ -45,11 +45,9 @@ def _stats(certificates):
     if not node:
         pytest.skip('node is not available')
     script = (
-        "var tiles = {innerHTML: ''}; var chips = {};\n"
-        "var document = {getElementById: function (id) { return id === 'statsCards' ? tiles : null; },\n"
-        "  querySelector: function (sel) { var k = sel.match(/\"(\\w+)\"/)[1];\n"
+        "var chips = {};\n"
+        "var document = {querySelector: function (sel) { var k = sel.match(/\"(\\w+)\"/)[1];\n"
         "    return chips[k] = chips[k] || {textContent: ''}; }};\n"
-        "var CertMate = {escapeHtml: function (s) { return String(s); }};\n"
         + _helpers() + _function('updateStats')
         + "updateStats(" + json.dumps(certificates) + ");\n"
         "var out = {}; Object.keys(chips).forEach(function (k) { out[k] = Number(chips[k].textContent); });\n"
@@ -81,7 +79,7 @@ def test_a_certificate_due_for_renewal_is_not_also_counted_valid():
 
 
 def test_every_certificate_is_counted_exactly_once():
-    """With known lives and keys, the three counters add up to the total."""
+    """With known lifetimes and keys, the four status counts add up to the total."""
     certs = [_cert('a.example.com', 80, 'ok'), _cert('b.example.com', 20, 'ok'),
              _cert('c.example.com', 12, 'ok'), _cert('d.example.com', 5, 'critical'),
              _cert('e.example.com', 40, 'warning'), _cert('f.example.com', 3, 'ok'),
