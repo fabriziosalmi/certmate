@@ -30,14 +30,16 @@ NAME = 'internal.example.net'
 HOST = 'example.com'
 
 
-def _on_disk(certs, name, metadata=None, *, torn=False):
+def _on_disk(instance, name, metadata=None, *, torn=False):
+    _client, container, _certbot, certs = instance
+    world.readers_done(container)
     directory = certificate_dir(certs, name)
     if torn:
         directory.mkdir(parents=True, exist_ok=True)
         (directory / 'cert.pem').write_bytes(b'-----BEGIN CERTIFICATE-----\ntorn')
     else:
         world.write_certificate(directory, name)
-    (directory / 'metadata.json').write_text(json.dumps({'domain': name, **(metadata or {})}))
+    world.write_record(directory / 'metadata.json', json.dumps({'domain': name, **(metadata or {})}))
 
 
 def _register(container, *names):
@@ -60,10 +62,10 @@ def test_the_create_answer_says_where_it_is_served(instance):
 
 
 def test_the_list_and_the_detail_say_where_each_certificate_is_served(instance):
-    client, container, _certbot, certs = instance
+    client, container, _certbot, _certs = instance
     ip_name = _issued(instance, '1.1.1.1')
-    _on_disk(certs, 'shop.example.com')
-    _on_disk(certs, NAME, {'host': HOST})
+    _on_disk(instance, 'shop.example.com')
+    _on_disk(instance, NAME, {'host': HOST})
     _register(container, 'shop.example.com', NAME)
 
     listed = _listed(client)
@@ -74,8 +76,8 @@ def test_the_list_and_the_detail_say_where_each_certificate_is_served(instance):
 
 
 def test_a_certificate_that_cannot_be_read_still_says_where_it_is_served(instance):
-    client, container, _certbot, certs = instance
-    _on_disk(certs, 'torn.example.net', {'host': 'torn.example.com'}, torn=True)
+    client, container, _certbot, _certs = instance
+    _on_disk(instance, 'torn.example.net', {'host': 'torn.example.com'}, torn=True)
     _register(container, 'torn.example.net')
 
     detail = client.get('/api/certificates/torn.example.net').get_json()

@@ -70,7 +70,11 @@ def test_the_lock_exists(source, lock):
 
 TOOL_PAIRS = [('requirements-build.txt', 'requirements-build.lock'),
               ('requirements-lint.txt', 'requirements-lint.lock'),
-              ('requirements-galaxy.txt', 'requirements-galaxy.lock')]
+              ('requirements-galaxy.txt', 'requirements-galaxy.lock'),
+              ('requirements-test.txt', 'requirements-test.lock'),
+              ('requirements-storage-live.txt', 'requirements-storage-live.lock'),
+              ('requirements-publish.txt', 'requirements-publish.lock'),
+              ('requirements-fuzz.txt', 'requirements-fuzz.lock')]
 
 
 @pytest.mark.parametrize('source,lock', [*PAIRS, *TOOL_PAIRS])
@@ -110,7 +114,9 @@ def test_every_line_in_the_lock_is_an_exact_pin_or_its_hash(source, lock):
 
 
 @pytest.mark.parametrize('lock', ['requirements.lock', 'requirements-minimal.lock', 'requirements-build.lock',
-                                  'requirements-lint.lock', 'requirements-galaxy.lock'])
+                                  'requirements-lint.lock', 'requirements-galaxy.lock',
+                                  'requirements-test.lock', 'requirements-storage-live.lock',
+                                  'requirements-publish.lock', 'requirements-fuzz.lock'])
 def test_every_pin_in_the_lock_is_hashed(lock):
     """The image installs these with --require-hashes, which refuses the whole
     file for one unhashed line. Said here, with the package's name, rather
@@ -285,8 +291,26 @@ def test_a_bare_name_present_in_the_lock_is_fine_and_absent_is_not(tmp_path):
 
 
 def test_options_and_comments_are_not_requirements(tmp_path):
+    (tmp_path / 'other.txt').write_text('# nothing pinned here\n')
     assert check(*_pair(tmp_path, '-r other.txt\n--hash=sha256:' + '0' * 64 + '\n# a note\n\n',
                         'flask==3.1.2\n')) == []
+
+
+def test_a_pin_reached_through_an_include_is_compared_with_the_lock(tmp_path):
+    """requirements-storage-live.txt is only `-r` lines: without reading them, the
+    lock could drop what an included file pins and the check would have nothing to say."""
+    (tmp_path / 'other.txt').write_text('hvac==2.4.0\n')
+    problems = check(*_pair(tmp_path, '-r other.txt\n', 'flask==3.1.2\n'))
+    assert len(problems) == 1 and 'hvac==2.4.0' in problems[0]
+    assert check(*_pair(tmp_path, '-r other.txt\n', 'hvac==2.4.0\n')) == []
+
+
+def test_an_include_that_is_missing_or_loops_is_refused(tmp_path):
+    with pytest.raises(SystemExit, match='no such file'):
+        check(*_pair(tmp_path, '-r absent.txt\n', 'flask==3.1.2\n'))
+    (tmp_path / 'other.txt').write_text('-r requirements.txt\n')
+    with pytest.raises(SystemExit, match='includes itself'):
+        check(*_pair(tmp_path, '-r other.txt\n', 'flask==3.1.2\n'))
 
 
 def test_the_real_requirements_have_ranges_for_the_check_to_compare():

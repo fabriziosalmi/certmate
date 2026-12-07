@@ -1,6 +1,6 @@
 # Guía de pruebas
 
-<!-- CERTMATE-TRANSLATED-FROM e04070da6afc6acb -->
+<!-- CERTMATE-TRANSLATED-FROM 6822b0927081549f -->
 
 Esta guía cubre el framework de pruebas de CertMate, incluyendo pruebas unitarias, pruebas de integración y validación de endpoints API.
 
@@ -305,6 +305,51 @@ def test_api_load(client):
         responses = [f.result() for f in futures]
 
     assert all(r.status_code == 200 for r in responses)
+```
+
+---
+
+## Fuzzing
+
+`fuzz/name_scope.py` es un harness de [Atheris](https://github.com/google/atheris) para la regla
+detrás de GHSA-rgmr-28xv-x42h: un nombre que el ámbito de una clave API acepta se emite como un nombre de ese
+ámbito. Para cada entrada ejecuta lo que una creación hace con un nombre solicitado, consulta la comprobación de ámbito real
+y juzga el nombre que se emitiría con un oráculo escrito en el harness.
+
+- `fuzz/corpus/name_scope/` contiene las semillas: las formas de nombre que acepta `validate_domain`
+  (nombre simple, comodín, URL con una ruta, un puerto o una query, `user@`, un punto final).
+- `fuzz/regressions/name_scope/` contiene entradas que rompían v2.60.0, la versión anterior a la corrección.
+- `tests/test_the_name_scope_fuzz_property.py` ejecuta la misma comprobación sobre ambos directorios en
+  la suite ordinaria, sin Atheris, y muestra que falla en cada entrada de regresión
+  cuando se quitan las dos capas de la corrección.
+
+Atheris publica wheels solo para Linux x86_64. En un Mac, ejecútelo en Docker:
+
+```bash
+docker run --rm --platform linux/amd64 -v "$PWD:/src:ro" -w /src python:3.12-slim sh -c '
+  python -m pip install -q --require-hashes -r requirements-build.lock &&
+  pip install -q --require-hashes -r requirements.lock -r requirements-fuzz.lock &&
+  mkdir -p /tmp/corpus && cp fuzz/corpus/name_scope/* /tmp/corpus/ &&
+  python fuzz/name_scope.py /tmp/corpus fuzz/regressions/name_scope \
+    -dict=fuzz/name_scope.dict -max_len=256 -len_control=0 -use_value_profile=1 \
+    -max_total_time=120 -artifact_prefix=/tmp/'
+```
+
+Un fallo imprime la entrada y `AssertionError: '<input>' passes the scope check for
+[...] and is issued as '<name>'`. Trátelo como una posible vulnerabilidad: infórmelo como
+indica SECURITY.md, no en un issue público.
+
+El workflow `Fuzz` (`.github/workflows/fuzz.yml`) ejecuta el harness cada noche durante 15
+minutos, y durante 2 minutos en una pull request que toca `fuzz/`, `auth.py`,
+`cert_service.py` o `utils.py`. Los logs y artefactos del repositorio son públicos, así que se ejecuta
+a través de `fuzz/run_silently.sh`: lo que imprime el fuzzer va a un log temporal, y un
+hallazgo hace fallar el job con una frase que no nombra ninguna entrada. El log y la entrada se
+cifran con [age](https://age-encryption.org) para la clave del mantenedor en
+`fuzz/crash-recipient.txt` y se suben como el artefacto `fuzz-finding`. El mantenedor
+lo lee con:
+
+```bash
+age -d -i ~/.config/certmate-fuzz.key fuzz-finding.age | tar -xzf -
 ```
 
 ---

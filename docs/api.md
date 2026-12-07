@@ -2559,7 +2559,10 @@ the inventory stores, described in
   condition;
 - `revocation` is the verified OCSP/CRL answer, or `null` when
   `check_revocation` is false. It is never `good` unless a signed, current
-  answer said so — see [Revocation](discovery-inventory.md#revocation).
+  answer said so — see [Revocation](discovery-inventory.md#revocation);
+- since API contract **2.83**, each `chain` entry carries its `key`
+  (`type`, `size`, `curve`), and the image reads the served chain, where it
+  answered the leaf alone with `chain_available: false`.
 
 This is how another tool asks CertMate what is being served rather than
 implementing TLS again. It is rate-limited as its own category, because each
@@ -2589,6 +2592,11 @@ discovery has probed them: each one is read from disk at startup and after every
 issuance and renewal, and recorded as managed, with source `issued` (or `imported`
 for an upload not renewed yet), its `managed_domain`, and no endpoint. Before 2.68
 they appeared only once a discovery sweep had probed their host.
+
+Since API contract **2.83** every certificate carries `chain_cas`: the CA
+certificates last seen above it, each with its subject, issuer, fingerprint and
+`key`, from the `chain.pem` CertMate holds or from the chain a server sent; `null`
+when none was seen. A server that sends its leaf alone does not erase it.
 
 Since API contract **2.36** every certificate carries `superseded`, and the summary
 carries a `superseded` count. A certificate is superseded when **every endpoint it
@@ -2691,6 +2699,33 @@ the report does not recognise is counted in `quantum_vulnerability_unknown` inst
 its asset's `quantum_vulnerable` is `null` ("not known"), where it was `false`; the CSV
 says `unknown`. The deprecation notes cite NIST IR 8547 (Final, October 2026): RSA,
 ECDSA and EdDSA deprecated after 2030, disallowed after 2035.
+
+Since API contract **2.83**, the report also applies Chrome's P-256 CA rule: from
+`chrome_p256_ca_cutoff` (`2027-03-15T00:00:00Z`), Chrome 164 and later block a
+certificate whose chain to a Chrome Root Store root has a CA certificate with an
+ECDSA P-256 key. Each asset's `p256_ca_in_chain` lists the CA certificates with a
+P-256 key among those last seen above it (`[]` when none is P-256, `null` when no
+CA certificate was seen), with the rule in `chrome_p256_ca_note` when the list is
+not empty. `chrome_p256_ca` counts the certificates caught and
+`chrome_p256_ca_unknown` those with no chain seen. The CSV column
+`p256_ca_in_chain` says the names, `none` or `no chain seen`. The chain comes from
+the `chain.pem` (or `fullchain.pem`) CertMate holds for a certificate it manages,
+and from the chain a server sent for a probed one; a root the server does not send
+is not read. See [post-quantum](./post-quantum.md#chromes-p-256-ca-rule).
+
+Since API contract **2.84**, a private CA is left out, as the rule leaves it out.
+Each chain entry carries `under_public_root`: `true` when the CA certificate is a
+root of Mozilla's root store (certifi, close to the Chrome Root Store but not the
+same) or is signed by one, `false` when not, `null` when CertMate has no store to
+check against. A P-256 CA in a chain whose entries are all `false` is counted in
+`chrome_p256_ca_private`, not in `chrome_p256_ca`; its asset has `p256_ca_private:
+true` and a note saying the rule does not reach it, and the CSV adds
+`(private CA, not affected)`. A chain recorded before 2.84 has no
+`under_public_root` and is counted as caught until it is seen again (at startup
+for the certificates CertMate holds, on the next discovery sweep for probed ones). Each asset
+also carries `name`: the subject CN, else the first DNS name, else the domain
+CertMate manages it under (certbot's certificates often have no CN); the CSV has
+it as its last column.
 
 #### Domain registrations
 

@@ -20,7 +20,7 @@
    "headers": "the HTTP headers the delivery sends, set by the code"
   }
  },
- "contract_version": "2.82",
+ "contract_version": "2.84",
  "known_defects": {},
  "maps": {
   "GET /api/client-certs/stats": [
@@ -2431,6 +2431,36 @@
     "certificates[]": [
      "dict"
     ],
+    "certificates[].chain_cas": [
+     "list"
+    ],
+    "certificates[].chain_cas[]": [
+     "dict"
+    ],
+    "certificates[].chain_cas[].fingerprint_sha256": [
+     "str"
+    ],
+    "certificates[].chain_cas[].issuer_cn": [
+     "str"
+    ],
+    "certificates[].chain_cas[].key": [
+     "dict"
+    ],
+    "certificates[].chain_cas[].key.curve": [
+     "str"
+    ],
+    "certificates[].chain_cas[].key.size": [
+     "int"
+    ],
+    "certificates[].chain_cas[].key.type": [
+     "str"
+    ],
+    "certificates[].chain_cas[].subject_cn": [
+     "str"
+    ],
+    "certificates[].chain_cas[].under_public_root": [
+     "bool"
+    ],
     "certificates[].days_until_expiry": [
      "int"
     ],
@@ -2766,6 +2796,9 @@
     "assets[]": [
      "dict"
     ],
+    "assets[].chrome_p256_ca_note": [
+     "str"
+    ],
     "assets[].classification": [
      "str"
     ],
@@ -2793,8 +2826,20 @@
     "assets[].managed": [
      "bool"
     ],
+    "assets[].name": [
+     "str"
+    ],
     "assets[].not_after": [
      "str"
+    ],
+    "assets[].p256_ca_in_chain": [
+     "list"
+    ],
+    "assets[].p256_ca_in_chain[]": [
+     "str"
+    ],
+    "assets[].p256_ca_private": [
+     "bool"
     ],
     "assets[].quantum_vulnerable": [
      "bool"
@@ -2839,6 +2884,18 @@
      "dict"
     ],
     "by_signature_algorithm.*": [
+     "int"
+    ],
+    "chrome_p256_ca": [
+     "int"
+    ],
+    "chrome_p256_ca_cutoff": [
+     "str"
+    ],
+    "chrome_p256_ca_private": [
+     "int"
+    ],
+    "chrome_p256_ca_unknown": [
      "int"
     ],
     "generated_at": [
@@ -6104,8 +6161,23 @@
     "chain[].issuer_cn": [
      "str"
     ],
+    "chain[].key": [
+     "dict"
+    ],
+    "chain[].key.curve": [
+     "str"
+    ],
+    "chain[].key.size": [
+     "int"
+    ],
+    "chain[].key.type": [
+     "str"
+    ],
     "chain[].subject_cn": [
      "str"
+    ],
+    "chain[].under_public_root": [
+     "bool"
     ],
     "chain_available": [
      "bool"

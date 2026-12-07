@@ -17,7 +17,7 @@ import logging
 import sqlite3
 import threading
 
-from .cert_probe import parse_certificate
+from .cert_probe import chain_ca_entries, parse_certificate
 from .constants import iter_cert_domain_dirs
 
 logger = logging.getLogger(__name__)
@@ -39,12 +39,22 @@ class HeldCertificatesInInventory:
         except (OSError, ValueError) as error:
             logger.debug("Inventory: %s has no readable certificate: %s", directory.name, error)
             return False
-        self.inventory.record_certificate(
+        fingerprint = self.inventory.record_certificate(
             described,
             source=held.get(described.get('fingerprint_sha256'), 'issued'),
             managed=True,
             managed_domain=directory.name,
         )
+        # The CAs above it, for Chrome's P-256 CA rule (crypto_report): chain.pem,
+        # or fullchain.pem without the leaf when there is no chain.pem.
+        for name in ('chain.pem', 'fullchain.pem'):
+            try:
+                cas = chain_ca_entries((directory / name).read_bytes(), fingerprint)
+            except OSError:
+                continue
+            if cas:
+                self.inventory.record_chain(fingerprint, cas)
+                break
         return True
 
     def record_all(self):

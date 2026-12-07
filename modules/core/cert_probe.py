@@ -38,10 +38,11 @@ Safety:
   never be stalled or aborted by one bad target.
 
 No new dependencies: only the standard library plus ``cryptography`` (already a
-CertMate dependency).
+CertMate dependency) and ``certifi``'s root bundle, which ``requests`` brings.
 """
 
 import base64
+import functools
 import ipaddress
 import logging
 import os
@@ -49,8 +50,11 @@ import socket
 import ssl
 import urllib.parse
 import urllib.request
+import warnings
 
 from cryptography import x509
+from cryptography.exceptions import InvalidSignature
+from cryptography.utils import CryptographyDeprecationWarning
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import (
     dsa, ec, ed448, ed25519, mldsa, rsa,
@@ -584,22 +588,104 @@ def _match_dns_name(pattern, host):
     return False
 
 
+@functools.lru_cache(maxsize=1)
+def _public_roots():
+    """The public roots CertMate can check a chain against, or None when it has none.
+
+    Chrome's P-256 CA rule only reaches chains to a root in the Chrome Root Store.
+    CertMate holds no copy of that store; it holds Mozilla's, through certifi, which
+    requests already brings. The two hold nearly the same roots, not exactly the
+    same ones. Returns (fingerprints, roots by DER-encoded subject)."""
+    try:
+        import certifi
+        with open(certifi.where(), 'rb') as bundle:
+            pem = bundle.read()
+    except (ImportError, OSError) as error:
+        logger.warning("No public root store to check chains against: %s", error)
+        return None
+    # One by one, so a root this cryptography refuses (the bundle holds one with a
+    # negative serial number, which it only warns about today) costs that root alone.
+    roots = []
+    marker = b'-----END CERTIFICATE-----'
+    for block in pem.split(marker)[:-1]:
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter('ignore', CryptographyDeprecationWarning)
+                roots.append(x509.load_pem_x509_certificate(block + marker))
+        except ValueError:
+            continue
+    if not roots:
+        logger.warning("No public root store to check chains against: certifi's bundle is empty")
+        return None
+    by_subject = {}
+    for root in roots:
+        by_subject.setdefault(root.subject.public_bytes(), []).append(root)
+    return {root.fingerprint(hashes.SHA256()) for root in roots}, by_subject
+
+
+def _under_public_root(cert):
+    """Whether *cert* is a public root or is signed by one; None when there is no store.
+
+    A signature is checked, not only a name, so a private CA named like a public
+    root is not taken for one."""
+    store = _public_roots()
+    if store is None:
+        return None
+    fingerprints, by_subject = store
+    if cert.fingerprint(hashes.SHA256()) in fingerprints:
+        return True
+    for root in by_subject.get(cert.issuer.public_bytes(), ()):
+        try:
+            cert.verify_directly_issued_by(root)
+        except (ValueError, TypeError, InvalidSignature):
+            continue
+        return True
+    return False
+
+
 def _chain_entry(cert):
-    """One chain element's summary: subject CN, issuer CN, SHA-256 fingerprint."""
+    """One chain element's summary: subject CN, issuer CN, SHA-256 fingerprint and key.
+
+    The key is there for the CA certificates: Chrome blocks a chain whose CA
+    certificates include an ECDSA P-256 key from 2027-03-15 (crypto_report), and
+    that is a fact about the chain, not about the leaf. ``under_public_root`` says
+    whether the certificate is a public root or is signed by one (None: no root
+    store to check against); a chain with none of them leads to a private CA,
+    which the rule does not reach."""
     return {
         'subject_cn': _first_cn(cert.subject),
         'issuer_cn': _first_cn(cert.issuer),
         'fingerprint_sha256': cert.fingerprint(hashes.SHA256()).hex(),
+        'key': _public_key_info(cert),
+        'under_public_root': _under_public_root(cert),
     }
+
+
+def chain_ca_entries(pem_bytes, leaf_fingerprint=None):
+    """The CA certificates of a PEM bundle (chain.pem or fullchain.pem), as chain entries.
+
+    The leaf, when *leaf_fingerprint* names it, is left out; so is anything that
+    does not parse. An empty list means the bundle held no CA certificate."""
+    try:
+        certs = x509.load_pem_x509_certificates(pem_bytes)
+    except ValueError:
+        return []
+    entries = [_chain_entry(cert) for cert in certs]
+    return [entry for entry in entries if entry['fingerprint_sha256'] != leaf_fingerprint]
 
 
 def _served_chain_der(tls_sock):
     """Return the served (unverified) chain as a list of DER bytes.
 
-    ``[]`` on interpreters without ``get_unverified_chain()`` (Python < 3.13)
-    or when the peer sends none. Best-effort, never raises.
+    Python 3.13 made ``get_unverified_chain()`` public on the socket. 3.10 to 3.12,
+    the image's 3.12 among them, have it on the socket's ``_sslobj``, returning
+    certificate objects with ``public_bytes()``; that one is read when the public
+    one is missing. ``[]`` when neither exists or the peer sends none.
+    Best-effort, never raises.
     """
     getter = getattr(tls_sock, 'get_unverified_chain', None)
+    if getter is None:
+        getter = getattr(getattr(tls_sock, '_sslobj', None), 'get_unverified_chain', None)
     if getter is None or _DER_ENCODING is None:
         return []
     try:
@@ -611,8 +697,8 @@ def _served_chain_der(tls_sock):
         # Python 3.13+ returns DER bytes already. This read the entries as objects
         # with public_bytes(), raised AttributeError on every bytes entry, skipped
         # it, and so returned [] for every server: the served chain never showed on
-        # 3.13+ and nothing said so. 3.12 has no getter at all, so the image never
-        # ran this line and the 3.13+ branch of the probe test was never exercised.
+        # 3.13+ and nothing said so. The private getter of 3.10 to 3.12 returns the
+        # objects, which the branch below exports.
         if isinstance(entry, (bytes, bytearray)):
             out.append(bytes(entry))
             continue
@@ -639,11 +725,11 @@ def _served_chain(chain_der):
     return out
 
 
-try:  # Encoding enum for get_unverified_chain() DER export.
-    from cryptography.hazmat.primitives.serialization import Encoding as _Enc
-    _DER_ENCODING = _Enc.DER
-except ImportError:  # pragma: no cover
-    _DER_ENCODING = None
+# DER export of the certificate objects the private getter of 3.10 to 3.12 returns:
+# their public_bytes() takes the ssl module's own encoding constant. It took
+# cryptography's Encoding.DER here, which those objects refuse with a TypeError, so
+# every entry was skipped and the chain read as not available.
+_DER_ENCODING = getattr(getattr(ssl, '_ssl', None), 'ENCODING_DER', None)
 
 
 def _blocked_result(host, port, reason):
@@ -761,17 +847,14 @@ def probe_certificate(host, port=443, timeout=None, allow_private=None,
     except ValueError as e:
         return _unreachable_result(host, port, connect_ip, ERR_PARSE, str(e))
 
-    # get_unverified_chain() is only available on Python 3.13+, so on older
-    # interpreters (or when the peer sends no chain) fall back to the leaf
-    # certificate alone — the chain always names at least the served cert.
+    # Where the interpreter has no chain getter at all (or the peer sends no
+    # chain) fall back to the leaf certificate alone: the chain always names at
+    # least the served cert.
     #
-    # That fallback is reported, not just applied. The container image is
-    # 3.12 (Dockerfile), so `chain` there is ALWAYS one entry, and a
-    # one-entry chain is exactly what a server that omits its intermediate
-    # looks like. A caller reading it as "no intermediate served" — which is
-    # what a discovery report is for — would be wrong on every host, on the
-    # runtime CertMate actually ships. `chain_available` says which of the
-    # two it is.
+    # That fallback is reported, not just applied. Until the private getter of
+    # 3.10 to 3.12 was read, the image (3.12) took this path on every host, and a
+    # one-entry chain is exactly what a server that omits its intermediate looks
+    # like. `chain_available` says which of the two it is.
     chain = _served_chain(chain_der)
     chain_available = bool(chain)
     if not chain:

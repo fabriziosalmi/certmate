@@ -30,6 +30,7 @@ from modules.core.shell import ShellExecutor
 from modules.core.notifier import Notifier
 from modules.core.events import EventBus, with_certificate_host
 from modules.core.digest import WeeklyDigest
+from modules.core.acme_ca import acme_ca_key_algorithm_from_environment
 from modules.core.acme_server import AcmeServer
 from modules.core.deployer import DeployManager
 from modules.core.ca_manager import CAManager
@@ -734,6 +735,9 @@ def initialize_managers(container: AppContainer, app):
         ca_dir, subject=resolve_client_ca_subject(settings_manager.load_settings()),
         key_algorithm=client_ca_key_algorithm_from_environment())
     private_ca.initialize()
+    # The ACME server's root is made on its first issuance, with this key (#1586);
+    # read here so a wrong value stops the instance at boot, naming the variable.
+    acme_ca_key_algorithm = acme_ca_key_algorithm_from_environment()
 
     client_certs_dir = container.data_dir / "certs" / "client"
     # At boot, not at the first issuance: a default no certificate can carry
@@ -926,7 +930,7 @@ def initialize_managers(container: AppContainer, app):
         'inventory_held': held_in_inventory,
         # The ACME server (#476). Off until acme_server.enabled; its routes
         # answer 404 until then, and its database is created on first use.
-        'acme_server': AcmeServer(settings_manager, container.data_dir),
+        'acme_server': AcmeServer(settings_manager, container.data_dir, ca_key_algorithm=acme_ca_key_algorithm),
     }
 
 

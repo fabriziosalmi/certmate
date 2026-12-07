@@ -73,11 +73,18 @@ full structured metadata:
 - Full **issuer DN**
 - **Public-key** algorithm + size/curve (RSA / ECDSA / Ed25519 / Ed448 / DSA)
 - **Signature** algorithm
-- The served chain where the peer sends one **and the runtime can hand it
-  over** — the one in the image cannot, so there `chain` is the leaf alone and
-  `chain_available` is `false`. Read that field before concluding anything
-  from a one-entry chain: a server that omits its intermediate looks
-  identical.
+- The served chain, leaf first, with each certificate's subject, issuer,
+  fingerprint and key. Before API contract 2.83 the image's runtime (Python
+  3.12) could not hand the chain over, so `chain` was the leaf alone and
+  `chain_available` `false`; it now reads it. `chain_available` is still `false`
+  where the runtime cannot read it, and then a one-entry chain says nothing:
+  a server that omits its intermediate looks identical.
+
+The inventory keeps the CA certificates last seen above each certificate
+(`chain_cas`): from the served chain when discovery probes it, and from the
+`chain.pem` CertMate holds for a certificate it manages. The
+[crypto report](./api.md#cryptographic-readiness-report) reads them for
+[Chrome's P-256 CA rule](./post-quantum.md#chromes-p-256-ca-rule).
 
 It intentionally does **not** validate PKI trust, so it still fully describes an
 expired, self-signed, or hostname-mismatched certificate — a `validation` block
@@ -96,9 +103,9 @@ asks the issuer:
    says it does not know the certificate. Let's Encrypt turned OCSP off in 2025,
    so for its certificates the CRL is the only source.
 
-The issuer certificate comes from the served chain when the Python runtime can
-hand it over (the one in the image cannot, so in practice this is the next
-route) and otherwise from the certificate's AIA `caIssuers` URL. It must have
+The issuer certificate comes from the served chain when the server sends it
+(the image reads it since API contract 2.83) and otherwise from the
+certificate's AIA `caIssuers` URL. It must have
 actually signed the certificate either way.
 
 An answer counts only if it is **verified**. An OCSP response has to be signed

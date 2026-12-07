@@ -172,6 +172,17 @@ advisory:
       Decides whether `ui` has anything to look at. Its failure already fails
       `ui-gate`, so requiring it too would add nothing.
 
+  - context: name-scope
+    workflow: fuzz.yml
+    job: name-scope
+    why: >-
+      Atheris on the API key scope rule (fuzz/name_scope.py), for two minutes,
+      on a pull request only when it touches the code that rule lives in. Not
+      required because it does not run on every pull request, and because a
+      fuzzer that finds nothing in two minutes proves little; the nightly
+      15-minute run is the one that matters. A red run here is a possible
+      vulnerability: read the encrypted artifact before merging.
+
 # Status contexts posted on pull requests by GitHub Apps rather than by a job
 # in this repository. Nothing here can be checked against the workflow files,
 # so the list is maintained by hand — but leaving them out would have repeated

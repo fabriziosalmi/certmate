@@ -13,7 +13,7 @@ import secrets
 
 import pytest
 
-from tests.contract_world import write_certificate
+from tests.contract_world import readers_done, write_certificate, write_record
 
 pytestmark = [pytest.mark.unit]
 
@@ -47,11 +47,12 @@ def instance(tmp_path_factory):
         os.environ['API_BEARER_TOKEN'] = token
         from modules.factory import create_app
         app, container = create_app()
+        readers_done(container)
         sans = {MINE: ['www.metrics-team.example'], THEIRS: [], MIXED: ['api.metrics-other.example']}
         for name, extra in sans.items():
             write_certificate(tmp / 'certs' / name, name, extra)
-            (tmp / 'certs' / name / 'metadata.json').write_text(json.dumps(
-                {'domain': name, 'san_domains': extra, 'dns_provider': 'cloudflare'}), encoding='utf-8')
+            write_record(tmp / 'certs' / name / 'metadata.json', json.dumps(
+                {'domain': name, 'san_domains': extra, 'dns_provider': 'cloudflare'}))
         settings = container.managers['settings']
         current = settings.load_settings()
         current['domains'] = [{'domain': name, 'dns_provider': 'cloudflare'} for name in sans]
