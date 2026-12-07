@@ -12,7 +12,7 @@ post-quantum certificates.
 
 The classification is deliberately **data-driven** (see
 :data:`KEY_RULES` / :data:`SIGNATURE_RULES` / :data:`DEPRECATION_NOTES`) so new
-algorithms — ML-DSA, composite / hybrid certificates — can be added by
+algorithms — SLH-DSA, composite / hybrid certificates — can be added by
 extending a table, without touching the reporting logic.
 
 Pure and offline: :func:`build_crypto_report` takes inventory records and
@@ -27,7 +27,7 @@ import io
 CLASS_WEAK = 'weak'            # below any acceptable bar — act now
 CLASS_ACCEPTABLE = 'acceptable'  # fine classically, but quantum-vulnerable
 CLASS_MODERN = 'modern'       # modern classical (EdDSA)
-CLASS_PQC = 'pqc'             # post-quantum (none deployed yet; table-ready)
+CLASS_PQC = 'pqc'             # post-quantum (ML-DSA, #1587)
 CLASS_UNKNOWN = 'unknown'
 
 # Elliptic curves considered acceptable strength (P-256 and up; include the
@@ -37,9 +37,11 @@ _EC_ACCEPTABLE = {'secp256r1', 'prime256v1', 'secp384r1', 'secp521r1'}
 # Minimum acceptable RSA modulus size.
 _RSA_MIN = 2048
 
-# Post-quantum key algorithm names — empty today, but the report classifies any
-# that appear here as CLASS_PQC / not quantum-vulnerable. Extend as PQC lands.
-PQC_KEY_TYPES = set()
+# Post-quantum key algorithm names, as cert_probe names them: ML-DSA (FIPS 204, RFC 9881).
+# A key here is CLASS_PQC; whether the certificate is quantum-safe also depends on what
+# signed it (see _quantum_exposure). Extend as other algorithms land.
+PQC_KEY_TYPES = {'ML-DSA-44', 'ML-DSA-65', 'ML-DSA-87'}
+_PQC_KEY_TYPES_UPPER = {name.upper() for name in PQC_KEY_TYPES}
 
 
 def _classify_key(key_type, key_size, curve):
@@ -47,8 +49,8 @@ def _classify_key(key_type, key_size, curve):
     ktype = (key_type or '').strip()
     upper = ktype.upper()
 
-    if ktype in PQC_KEY_TYPES:
-        return CLASS_PQC, False, 'post-quantum algorithm'
+    if upper in _PQC_KEY_TYPES_UPPER:
+        return CLASS_PQC, False, f'{ktype} (post-quantum)'
     if upper == 'RSA':
         if key_size and key_size < _RSA_MIN:
             return CLASS_WEAK, True, f'RSA {key_size}-bit is below {_RSA_MIN}-bit'
@@ -63,8 +65,8 @@ def _classify_key(key_type, key_size, curve):
     if upper == 'DSA':
         return CLASS_WEAK, True, 'DSA is deprecated'
     # Not False: an algorithm this table does not know is not thereby quantum-safe. False
-    # read as "safe" and was counted that way, so an ML-DSA certificate, which the probe
-    # cannot name yet, looked safe for the wrong reason. None is "not known", counted apart.
+    # read as "safe" and was counted that way, so an algorithm the probe cannot name looked
+    # safe for the wrong reason. None is "not known", counted apart.
     return CLASS_UNKNOWN, None, ktype or 'unknown key algorithm'
 
 
@@ -72,6 +74,8 @@ def _classify_key(key_type, key_size, curve):
 # certificate's signatureAlgorithm (e.g. "sha256WithRSAEncryption",
 # "ecdsa-with-SHA384"). First match wins; order matters.
 SIGNATURE_RULES = (
+    # ML-DSA signs the message itself, with no separate hash: "ML-DSA-65" -> "mldsa65".
+    ('mldsa', CLASS_PQC),
     ('md5', CLASS_WEAK),
     ('sha1', CLASS_WEAK),
     ('sha224', CLASS_ACCEPTABLE),
@@ -96,6 +100,55 @@ DEPRECATION_NOTES = {
     CLASS_UNKNOWN: 'Algorithm not recognised; review manually.',
 }
 
+# Chrome's P-256 CA rule, announced by the Chrome Root Program on 2026-12-03: from this
+# instant, Chrome 164 and later block a TLS server certificate whose chain to a root in
+# the Chrome Root Store has a CA certificate (root, intermediate or cross-certificate)
+# with an ECDSA P-256 key, whenever the certificate was issued. The leaf's own key does
+# not count. A private CA's root is not in the Chrome Root Store, so it is not affected.
+CHROME_P256_CA_CUTOFF = '2027-03-15T00:00:00Z'
+_P256_NAMES = {'secp256r1', 'prime256v1'}
+CHROME_P256_CA_NOTE = (
+    'Chrome 164 and later block this certificate from 2027-03-15 00:00 UTC if its chain leads '
+    'to a root in the Chrome Root Store: a CA certificate above it has an ECDSA P-256 key. '
+    'Renewing from the same CA chain does not help; get one whose CA certificates have no '
+    'P-256 key. A private CA is not affected.')
+CHROME_P256_PRIVATE_NOTE = (
+    'A CA certificate above it has an ECDSA P-256 key, but its chain does not lead to a '
+    'public root (Mozilla\'s root store, which holds nearly the same roots as Chrome\'s): '
+    'a private CA is not affected by Chrome\'s P-256 CA rule.')
+
+
+def _chain_is_private(chain_cas):
+    """Whether every CA certificate seen was checked and none is, or is signed by, a public root.
+
+    A chain recorded before the check existed has no ``under_public_root``; it is not
+    called private, so it is still counted as caught until it is seen again."""
+    flags = [(entry or {}).get('under_public_root') for entry in chain_cas or []]
+    return bool(flags) and all(flag is False for flag in flags)
+
+
+def _display_name(record):
+    """What to call a certificate: its subject CN, else its first DNS name, else its domain.
+
+    A certificate certbot asked for has its names in the SAN only, with an empty
+    subject, so the CN alone left most rows of a CertMate inventory unnamed."""
+    sans = record.get('san_dns') or []
+    return (record.get('subject_cn') or (sans[0] if sans else None)
+            or record.get('managed_domain'))
+
+
+def _p256_cas(chain_cas):
+    """The names of the CA certificates with a P-256 key, or None when no chain was seen."""
+    if not chain_cas:
+        return None
+    found = []
+    for entry in chain_cas:
+        key = (entry or {}).get('key') or {}
+        if (key.get('curve') or '').lower() in _P256_NAMES:
+            found.append(entry.get('subject_cn') or entry.get('fingerprint_sha256') or '?')
+    return found
+
+
 # Alias for external callers wanting to introspect/extend key rules.
 KEY_RULES = {
     'rsa_min_bits': _RSA_MIN,
@@ -113,6 +166,28 @@ def _classify_signature(sig_algo):
         if needle in text:
             return cls
     return CLASS_UNKNOWN
+
+
+_CLASSICAL = (CLASS_WEAK, CLASS_ACCEPTABLE, CLASS_MODERN)
+
+
+def _quantum_exposure(key_class, key_vulnerable, key_detail, sig, sig_class):
+    """(quantum_vulnerable, detail) of the certificate as a whole, key and signature.
+
+    A certificate is quantum-safe only if both are: an ML-DSA key signed by an RSA or ECDSA CA
+    can be forged by forging the CA's signature, and an RSA key signed by an ML-DSA CA can be
+    impersonated by breaking the key. The detail says which part is classical.
+    """
+    if key_class != CLASS_PQC:
+        if key_vulnerable and sig_class == CLASS_PQC:
+            return True, f'{key_detail}; the signature ({sig}) is post-quantum, the key is classical'
+        return key_vulnerable, key_detail
+    if sig_class == CLASS_PQC:
+        return False, f'{key_detail}, signed with {sig}'
+    if sig_class in _CLASSICAL:
+        return True, f'{key_detail}, but the signature ({sig}) is classical and quantum-vulnerable'
+    # The signature is missing or not recognised: the key alone does not make the certificate safe.
+    return None, f'{key_detail}; the signature ({sig or "not recorded"}) is not recognised'
 
 
 def _key_label(key):
@@ -144,6 +219,13 @@ def build_crypto_report(records, generated_at=None):
             CLASS_WEAK: 0, CLASS_ACCEPTABLE: 0, CLASS_MODERN: 0,
             CLASS_PQC: 0, CLASS_UNKNOWN: 0,
         },
+        # Chrome's P-256 CA rule: certificates with a P-256 CA key in the chain last seen
+        # above them that leads to a public root, those whose chain leads to a private
+        # root (not affected), and those with no chain seen, which this cannot judge.
+        'chrome_p256_ca_cutoff': CHROME_P256_CA_CUTOFF,
+        'chrome_p256_ca': 0,
+        'chrome_p256_ca_private': 0,
+        'chrome_p256_ca_unknown': 0,
         'assets': [],
     }
 
@@ -170,6 +252,8 @@ def build_crypto_report(records, generated_at=None):
             sig_class = None
             overall = classification
 
+        quantum_vulnerable, detail = _quantum_exposure(
+            classification, quantum_vulnerable, detail, sig, sig_class)
         key_label = _key_label(key)
         report['total'] += 1
         if quantum_vulnerable:
@@ -181,9 +265,19 @@ def build_crypto_report(records, generated_at=None):
             report['by_signature_algorithm'][sig] = report['by_signature_algorithm'].get(sig, 0) + 1
         report['by_classification'][overall] = report['by_classification'].get(overall, 0) + 1
 
+        p256_cas = _p256_cas(record.get('chain_cas'))
+        p256_private = bool(p256_cas) and _chain_is_private(record.get('chain_cas'))
+        if p256_cas is None:
+            report['chrome_p256_ca_unknown'] += 1
+        elif p256_private:
+            report['chrome_p256_ca_private'] += 1
+        elif p256_cas:
+            report['chrome_p256_ca'] += 1
+
         report['assets'].append({
             'fingerprint': record.get('fingerprint'),
             'subject_cn': record.get('subject_cn'),
+            'name': _display_name(record),
             'key_algorithm': key.get('type'),
             'key_size': key.get('size'),
             'key_curve': key.get('curve'),
@@ -197,6 +291,12 @@ def build_crypto_report(records, generated_at=None):
             'managed': bool(record.get('managed')),
             'source': record.get('source'),
             'not_after': record.get('not_after'),
+            # None: no CA certificate was seen above it. [] : none of them is P-256.
+            'p256_ca_in_chain': p256_cas,
+            # True: the P-256 CA certificates lead to a private root, which the rule does not reach.
+            'p256_ca_private': p256_private,
+            'chrome_p256_ca_note': (CHROME_P256_PRIVATE_NOTE if p256_private
+                                    else CHROME_P256_CA_NOTE if p256_cas else None),
         })
 
     return report
@@ -216,7 +316,9 @@ def _worst(a, b):
 _CSV_COLUMNS = (
     'subject_cn', 'fingerprint', 'key_algorithm', 'key_size', 'key_curve',
     'signature_algorithm', 'classification', 'quantum_vulnerable', 'managed',
-    'source', 'not_after', 'deprecation',
+    'source', 'not_after', 'deprecation', 'p256_ca_in_chain',
+    # Last, so a reader that takes the columns by position is not shifted.
+    'name',
 )
 
 
@@ -243,5 +345,11 @@ def report_to_csv(report):
         row = {k: _csv_safe(asset.get(k)) for k in _CSV_COLUMNS}
         if asset.get('quantum_vulnerable') is None:
             row['quantum_vulnerable'] = 'unknown'   # not the empty cell None would give
+        p256 = asset.get('p256_ca_in_chain')
+        # 'no chain seen' and 'none' are different answers; a list is joined into one cell.
+        row['p256_ca_in_chain'] = ('no chain seen' if p256 is None
+                                   else _csv_safe('; '.join(p256)) if p256 else 'none')
+        if p256 and asset.get('p256_ca_private'):
+            row['p256_ca_in_chain'] += ' (private CA, not affected)'
         writer.writerow(row)
     return buf.getvalue()

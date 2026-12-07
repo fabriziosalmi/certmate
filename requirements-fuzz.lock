@@ -1,0 +1,28 @@
+# GENERATED — do not edit by hand. Regenerate with:
+#
+#     scripts/regenerate_lockfiles.sh
+#
+# The fully resolved install set for requirements-fuzz.txt, resolved by uv for the two
+# published architectures. 1 of these are
+# pinned by requirements-fuzz.txt; the other 0 are transitive and were chosen by
+# the resolver, which is exactly why they are written down here. The image
+# installs them with pip.
+#
+# The two published architectures resolve this set identically, which is what
+# makes one file sufficient. `scripts/regenerate_lockfiles.sh` re-checks that
+# before writing, so the day it stops being true is the day it is noticed.
+#
+# A regeneration starts from the pins already in this file and moves only what
+# the change under review requires: it does not re-resolve the transitive set.
+#
+# Each pin carries the sha256 of every file the index publishes for that
+# version, for both architectures, and the image installs this file with
+# --require-hashes: a file that is not one of these is refused. Anything
+# installed on top of it (extras, test requirements) uses nothing: nothing is installed on top of it, the
+# same pins without hashes. See "Supply-chain posture for Python dependencies"
+# in SECURITY.md.
+
+atheris==3.1.0 \
+    --hash=sha256:315a0b5c819852b1ffe1ca72efc389c7724881f2c33e4aacb8c6bcec49bd5011 \
+    --hash=sha256:ec5e11f21a4c197fe91f7aea2b2de88e623c73a21fc07b105ac6329a1588457b \
+    --hash=sha256:f8a9f51ce8369026e8eb7b7174835e8c4c85a1a6db5d9add36c15100779d2a39

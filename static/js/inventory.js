@@ -150,7 +150,8 @@
     function subjectCell(r) {
         var sans = (r.san_dns || []).slice(0, 3).join(', ');
         var extra = (r.san_dns || []).length > 3 ? ' +' + ((r.san_dns.length) - 3) : '';
-        var cn = r.subject_cn || '(no CN)';
+        // certbot's certificates carry their names in the SAN only: name them by the first one.
+        var cn = r.subject_cn || (r.san_dns || [])[0] || r.managed_domain || '(no name)';
         var s = '<div class="font-medium text-foreground">' + escapeHtml(cn);
         // Replaced on every endpoint it was seen on (#1044): kept in the history, and said so.
         if (r.superseded) {
@@ -676,6 +677,11 @@
     function loadCryptoSummary() {
         // The readiness cards describe what the list shows: they leave out superseded certificates too.
         var url = '/api/inventory/crypto-report' + (showSuperseded() ? '' : '?include_superseded=false');
+        // The CSV, the JSON and the printable report count what the cards count.
+        var csv = el('cryptoCsv'), json = el('cryptoJson'), page = el('cryptoReport');
+        if (csv) { csv.href = '/api/inventory/crypto-report?format=csv' + (showSuperseded() ? '' : '&include_superseded=false'); }
+        if (json) { json.href = url; }
+        if (page) { page.href = '/inventory/crypto-report' + (showSuperseded() ? '?include_superseded=true' : ''); }
         fetch(url, { headers: API_HEADERS, credentials: 'same-origin' })
             .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
             .then(function (rep) {

@@ -1,0 +1,7 @@
+# What .github/workflows/publish-clients.yml runs to build the two clients and upload them to
+# PyPI, locked with hashes in requirements-publish.lock by scripts/regenerate_lockfiles.sh. The job
+# builds with --no-isolation, so the backend (hatchling) comes from this lock too and is not
+# fetched unpinned for the build. That job publishes to PyPI: what it installs is in its artefacts.
+build==1.6.1
+twine==7.0.0
+hatchling==1.33.0

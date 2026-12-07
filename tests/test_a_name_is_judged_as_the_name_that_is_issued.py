@@ -310,14 +310,24 @@ def test_normalising_alone_refuses_a_create_the_matcher_would_take(instance):
 
 def test_a_san_recorded_as_a_url_does_not_come_back_by_inheritance(instance, tmp_path):
     """Issuance records names, but a record can be restored or edited by hand: a
-    reissue that inherits the list is judged on the name, not on the entry."""
-    client, team, _legacy, certbot, _container = instance
+    reissue that inherits the list is judged on the name, not on the entry.
+
+    The edit is made the way a restore makes it, after the create's listeners
+    have run and with one rename. `Path.write_text` truncates and then writes:
+    a listener that read the record in between found it empty and quarantined
+    it, the edit went into the quarantined file, and the reissue inherited
+    nothing and was rightly allowed (#1606)."""
+    client, team, _legacy, certbot, container = instance
     assert client.post('/api/certificates/create', headers=team,
                        json=_body('g.team.example', [])).status_code == 201
+    container.managers['events']._work.join()
     record = tmp_path / 'certs' / 'g.team.example' / 'metadata.json'
     metadata = json.loads(record.read_text())
     metadata['san_domains'] = [FORMS['path']]
-    record.write_text(json.dumps(metadata))
+    type(container.managers['certificates'])._atomic_json_write(record, metadata)
     certbot.issued.clear()
     _out_of_scope(client.post('/api/certificates/g.team.example/reissue', headers=team, json={}))
     assert certbot.issued == []
+    # The refusal was for the edited record, not for one the test lost.
+    assert json.loads(record.read_text())['san_domains'] == [FORMS['path']]
+    assert not list(record.parent.glob('metadata.json.corrupt-*'))

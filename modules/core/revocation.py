@@ -20,7 +20,8 @@ worse than no answer at all:
 Anything short of that is ``unavailable``, with the reason, and never ``good``.
 
 The issuer certificate comes from the served chain when the peer sends one and
-the interpreter exposes it (Python 3.13+), otherwise from the certificate's own
+the interpreter exposes it (every supported Python, the image's 3.12 through the
+socket's private getter; see cert_probe._served_chain_der), otherwise from the certificate's own
 AIA ``caIssuers`` URL, and it must actually have signed the leaf either way.
 
 Statuses returned in ``status``:
