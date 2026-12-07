@@ -17,7 +17,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from modules.core import domain_health as dh
-from modules.core.cert_inventory import CertInventory
+from modules.core.cert_inventory import SCHEMA_VERSION, CertInventory
 from tests.conftest import operator_bearer_token, with_operator_token
 
 pytestmark = [pytest.mark.unit]
@@ -776,7 +776,7 @@ def test_an_existing_v4_inventory_gains_the_table_without_losing_rows(tmp_path):
     reopened.record_domain_health('example.com', dh.OK, {})
     assert reopened.get_domain_health('example.com') is not None
     with sqlite3.connect(str(reopened.db_path)) as conn:
-        assert conn.execute('PRAGMA user_version').fetchone()[0] == 5
+        assert conn.execute('PRAGMA user_version').fetchone()[0] == SCHEMA_VERSION
 
 
 # --------------------------------------------------------------------------- #

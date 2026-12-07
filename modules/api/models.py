@@ -399,6 +399,46 @@ def create_api_models(api):
                 'it gives the lifetime the renewal rule works from. Added in API '
                 'contract 2.62.'
             )),
+        # The leaf's public key, read and classified as the crypto report reads it
+        # (#1578). All five are null when there is no certificate to read.
+        'key_algorithm': fields.String(
+            description=(
+                "The certificate's public key algorithm, as the inventory and the "
+                "crypto report name it: RSA, ECDSA, Ed25519, Ed448, DSA, ML-DSA-44, "
+                "ML-DSA-65, ML-DSA-87, or Unknown for a key that cannot be read or "
+                "named. Null when there is no certificate or it could not be "
+                "parsed. Since API contract 2.85."
+            )),
+        'key_size': fields.Integer(
+            description=(
+                'The key size in bits: the modulus for RSA and DSA, the curve '
+                'size for ECDSA, 256 for Ed25519 and 448 for Ed448. Null for '
+                'ML-DSA, whose parameter set is its name, and for Unknown. '
+                'Since API contract 2.85.'
+            )),
+        'key_curve': fields.String(
+            description=(
+                "The elliptic curve of an ECDSA key as cryptography names it "
+                "(secp256r1, secp384r1, secp521r1, ...); null for any other "
+                "key. Since API contract 2.85."
+            )),
+        'key_classification': fields.String(
+            enum=['weak', 'acceptable', 'modern', 'pqc', 'unknown'],
+            description=(
+                "The key's class, by the rule GET /api/inventory/crypto-report "
+                "applies, and equal to that report's key_classification for the "
+                "same certificate: 'weak' (RSA under 2048 bits, an elliptic curve "
+                "other than P-256, P-384 and P-521, DSA), 'acceptable' (RSA from "
+                "2048 bits, ECDSA on those three curves), 'modern' (Ed25519, "
+                "Ed448), 'pqc' (ML-DSA), 'unknown' (key_algorithm Unknown). "
+                "The key alone: the report's classification also weighs the "
+                "signature. Since API contract 2.85."
+            )),
+        'key_detail': fields.String(
+            description=(
+                "Why the key has its class, in the crypto report's words, such "
+                "as 'RSA 1024-bit is below 2048-bit'. Since API contract 2.85."
+            )),
         'usable': fields.Boolean(
             description=(
                 'Whether this certificate can actually serve TLS: it exists AND '

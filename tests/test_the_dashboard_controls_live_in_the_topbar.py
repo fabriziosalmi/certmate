@@ -1,9 +1,7 @@
-"""#359 moved the dashboard's header band into the global topbar.
+"""The dashboard view toggle and the client and ACME counts live in the topbar.
 
-The view toggle `[ Server | Client | New ]` and the certificate counters used
-to be a row at the top of the page content, with an empty band between them
-and the table. They are in the topbar now, which frees that row on the one page
-where vertical space is worth the most.
+#359 moved the dashboard controls into the global topbar. #1580 keeps server
+certificate counts with the list's status filters.
 
 That move costs something, and these tests are about the cost. The topbar is
 `base.html`, shared by every page; the panels the toggle switches are in
@@ -15,7 +13,7 @@ does not show:
   evaluates `$store.certs.view` against an undefined store and throws on every
   binding in the tree, which on the dashboard is the whole certificate list;
 * the cluster **duplicated** to get the responsive layout. Its element ids are
-  where `updateStats()`, `ccLoadStatistics()` and the command palette write, and
+  where `ccLoadStatistics()` and the command palette write, and
   `getElementById` answers with the first match — a second copy at another
   breakpoint would leave one set of counters permanently at zero. One node,
   moved by CSS, is why the layout uses `order-last` and an `xl:` variant rather
@@ -54,7 +52,7 @@ _TEMPLATES = os.path.join(os.path.dirname(__file__), "..", "templates")
 
 # The ids the JavaScript writes into and the command palette clicks. Each one
 # must resolve to exactly one element on the dashboard.
-SINGLETON_IDS = ("certViewServerBtn", "certViewClientBtn", "certViewAcmeBtn", "statsCards",
+SINGLETON_IDS = ("certViewServerBtn", "certViewClientBtn", "certViewAcmeBtn", "clientStatsCards",
                  "acmeStatsCards", "totalCount", "activeCount", "revokedCount")
 
 # Markers, not words: the store registration with its argument list, and the
@@ -110,7 +108,8 @@ def test_the_setup_page_shares_the_path_and_carries_none_of_it(render_at):
     body = render_at("/", "setup.html")
 
     assert 'id="certViewServerBtn"' not in body
-    assert 'id="statsCards"' not in body
+    assert 'id="clientStatsCards"' not in body
+    assert 'id="acmeStatsCards"' not in body
     assert TOGGLE_GROUP not in body
     assert REGISTRATION not in body
 
@@ -158,6 +157,17 @@ def test_each_written_id_appears_once(render_at, element_id):
                            render_at("/", "index.html")))
 
     assert found == 1, f'{element_id} appears {found} times on the dashboard'
+
+
+def test_server_counts_appear_only_with_the_list_filters(render_at):
+    body = render_at("/", "index.html")
+    header, separator, server_view = body.partition('id="serverCertificatesView"')
+
+    assert separator
+    assert 'id="statsCards"' not in header
+    assert 'data-status-count=' not in header
+    for status in ("all", "valid", "overdue", "due", "expired"):
+        assert server_view.count(f'data-status-count="{status}"') == 1
 
 
 def test_the_narrow_layout_moves_the_cluster_rather_than_repeating_it():

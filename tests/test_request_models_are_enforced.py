@@ -29,6 +29,7 @@ ignored. Omitting the field is how you say "use the default", and that is what
 the UI and the clients do — verified by reading the only site that constructs
 these payloads and by running the Playwright suite against the real container.
 """
+import ast
 import pathlib
 import re
 
@@ -41,14 +42,18 @@ MODELS = REPO / 'modules' / 'api' / 'models.py'
 
 
 def _enum_of(field_name):
-    """The enum literal declared for a field in models.py, as a Python list."""
+    """The enum literal declared for a field in models.py, as a Python list.
+
+    From the first declaration of the field that has one. A response field of
+    the same name declares none: the Certificate's key_size (#1578) is the size
+    its key has, which may be any, not a size a request may ask for."""
     source = MODELS.read_text(encoding='utf-8')
-    match = re.search(
-        rf"'{field_name}':\s*fields\.\w+\((.*?)\),?\n\s*'", source, re.S)
-    if not match:
-        return None
-    enum = re.search(r'enum=(\[.*?\])', match.group(1), re.S)
-    return eval(enum.group(1)) if enum else None      # noqa: S307 - our source
+    for match in re.finditer(
+            rf"'{field_name}':\s*fields\.\w+\((.*?)\),?\n\s*(?=')", source, re.S):
+        enum = re.search(r'enum=(\[.*?\])', match.group(1), re.S)
+        if enum:
+            return ast.literal_eval(enum.group(1))
+    return None
 
 
 # --- validation is actually on ------------------------------------------

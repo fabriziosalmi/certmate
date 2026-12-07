@@ -16,7 +16,7 @@ from typing import Optional, Dict, Any, cast
 from cryptography import x509
 from cryptography.x509.oid import NameOID, ExtensionOID
 from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import ec, rsa
+from cryptography.hazmat.primitives.asymmetric import ec, mldsa, rsa
 from cryptography.hazmat.primitives.asymmetric.types import CertificateIssuerPublicKeyTypes
 from cryptography.hazmat.backends import default_backend
 
@@ -82,9 +82,31 @@ def _parse_revoked_at(revoked_at) -> datetime:
     return dt.astimezone(timezone.utc)
 
 
+# The ML-DSA parameter sets a CA can be created with (FIPS 204, RFC 9881), by
+# KEY_ALGORITHMS name (#1584).
+_ML_DSA_KEYS: dict[str, type[mldsa.MLDSA44PrivateKey] | type[mldsa.MLDSA65PrivateKey]
+                   | type[mldsa.MLDSA87PrivateKey]] = {
+    'ml-dsa-44': mldsa.MLDSA44PrivateKey,
+    'ml-dsa-65': mldsa.MLDSA65PrivateKey,
+    'ml-dsa-87': mldsa.MLDSA87PrivateKey,
+}
+
+
+def _ml_dsa_name(key):
+    """The KEY_ALGORITHMS name of an ML-DSA private or public key, None for any other key."""
+    for name, private_class in _ML_DSA_KEYS.items():
+        public_class = getattr(mldsa, private_class.__name__.replace('Private', 'Public'))
+        if isinstance(key, (private_class, public_class)):
+            return name
+    return None
+
+
 def _signature_hash(key):
     """The hash a CA key signs with: SHA-384 for a P-384 key, to match its strength
-    (RFC 5480), and SHA-256 otherwise, which is what every CA here signed with before."""
+    (RFC 5480), SHA-256 for the other RSA and EC keys, which is what every CA here signed
+    with before, and None for ML-DSA, which signs the message itself and refuses a hash."""
+    if _ml_dsa_name(key):
+        return None
     if isinstance(key, ec.EllipticCurvePrivateKey) and key.curve.name == 'secp384r1':
         return hashes.SHA384()
     return hashes.SHA256()
@@ -96,7 +118,7 @@ def _key_algorithm_of(key):
         return {'secp256r1': 'ecdsa-p256', 'secp384r1': 'ecdsa-p384'}.get(key.curve.name, key.curve.name)
     if isinstance(key, rsa.RSAPrivateKey):
         return f'rsa-{key.key_size}'
-    return type(key).__name__
+    return _ml_dsa_name(key) or type(key).__name__
 
 
 def authority_key_identifier_for(ca_cert: x509.Certificate) -> x509.AuthorityKeyIdentifier:
@@ -141,10 +163,12 @@ class PrivateCAGenerator:
 
     # The keys a CA can be created with (#1421). RSA 4096 is what it always was, and stays
     # the default; ECDSA lets a whole client-certificate chain use one algorithm (an ECDSA
-    # P-384 chain for WPA3-Enterprise 192-bit mode, for example). Read when the CA is
-    # created, like the subject, and never again.
+    # P-384 chain for WPA3-Enterprise 192-bit mode, for example). ML-DSA gives the CA a
+    # post-quantum signature (#1584), only when chosen: a relying party verifies it only
+    # with ML-DSA support (OpenSSL 3.5 or later). Read when the CA is created, like the
+    # subject, and never again.
     DEFAULT_KEY_ALGORITHM = 'rsa-4096'
-    KEY_ALGORITHMS = ('rsa-4096', 'ecdsa-p256', 'ecdsa-p384')
+    KEY_ALGORITHMS = ('rsa-4096', 'ecdsa-p256', 'ecdsa-p384', *_ML_DSA_KEYS)
 
     _SUBJECT_OIDS = (
         ('country', NameOID.COUNTRY_NAME),
@@ -397,8 +421,12 @@ class PrivateCAGenerator:
         """
         try:
             logger.debug("Generating the CA's %s private key", self._key_algorithm)
-            private_key: rsa.RSAPrivateKey | ec.EllipticCurvePrivateKey
-            if self._key_algorithm == 'rsa-4096':
+            private_key: (rsa.RSAPrivateKey | ec.EllipticCurvePrivateKey
+                          | mldsa.MLDSA44PrivateKey | mldsa.MLDSA65PrivateKey
+                          | mldsa.MLDSA87PrivateKey)
+            if self._key_algorithm in _ML_DSA_KEYS:
+                private_key = _ML_DSA_KEYS[self._key_algorithm].generate()
+            elif self._key_algorithm == 'rsa-4096':
                 private_key = rsa.generate_private_key(
                     public_exponent=65537,
                     key_size=4096,
@@ -466,7 +494,10 @@ class PrivateCAGenerator:
                 self.ca_key_path,
                 private_key.private_bytes(
                     encoding=serialization.Encoding.PEM,
-                    format=serialization.PrivateFormat.TraditionalOpenSSL,
+                    # An ML-DSA key has no traditional (PKCS#1-style) form, only PKCS#8.
+                    # RSA and EC keep the form they were always written in.
+                    format=(serialization.PrivateFormat.PKCS8 if _ml_dsa_name(private_key)
+                            else serialization.PrivateFormat.TraditionalOpenSSL),
                     encryption_algorithm=serialization.NoEncryption()
                 ),
                 0o600,
@@ -591,7 +622,8 @@ class PrivateCAGenerator:
                 "created_at": datetime.now(timezone.utc).isoformat(),
                 "expires_at": cert.not_valid_after_utc.isoformat(),
                 "serial_number": str(cert.serial_number),
-                "key_size": key.key_size,
+                # An ML-DSA key has no size in bits: its parameter set is in key_algorithm.
+                "key_size": getattr(key, 'key_size', None),
                 "key_algorithm": _key_algorithm_of(key),
                 # Read off the certificate, not retyped. These were hardcoded
                 # to CH / CertMate, which was true only while the subject was,
@@ -1071,11 +1103,20 @@ def client_ca_key_algorithm_from_environment() -> str | None:
     empty is None (RSA 4096). Anything else outside PrivateCAGenerator.KEY_ALGORITHMS
     raises, naming the variable, so the instance stops before a key is written.
     """
-    value = (os.environ.get('CERTMATE_CLIENT_CA_KEY_ALGORITHM') or '').strip()
+    return checked_key_algorithm('CERTMATE_CLIENT_CA_KEY_ALGORITHM',
+                                 os.environ.get('CERTMATE_CLIENT_CA_KEY_ALGORITHM'))
+
+
+def checked_key_algorithm(variable: str, value: str | None) -> str | None:
+    """*value*, read from the environment *variable*, as a CA key: one of
+    PrivateCAGenerator.KEY_ALGORITHMS, None when unset or empty, and a ValueError naming
+    the variable for anything else. For the client CA's variable and the ACME server's
+    (CERTMATE_ACME_CA_KEY_ALGORITHM, #1586)."""
+    value = (value or '').strip()
     if not value:
         return None
     if value not in PrivateCAGenerator.KEY_ALGORITHMS:
-        raise ValueError(f"CERTMATE_CLIENT_CA_KEY_ALGORITHM must be one of "
+        raise ValueError(f"{variable} must be one of "
                          f"{list(PrivateCAGenerator.KEY_ALGORITHMS)}, got {value!r}")
     return value
 

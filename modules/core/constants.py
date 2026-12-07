@@ -935,17 +935,83 @@ METADATA_SCHEMA_VERSION = 1
 #                                   server did not answer at all), and every
 #                                   condition that answered 200 still does. The
 #                                   same report is served on HEALTH_PORT.
-#                                   2.80, MINOR: POST /api/deploy/test/<hook_id>
-#                                   takes no body (#1582): a request with no JSON
-#                                   body runs the hook for test.example.com, as
-#                                   one with {} does, where it answered 500. A
-#                                   JSON body that is not an object is a 400 and
-#                                   the hook does not run; it answered 500 too.
-#                                   The rule below calls a changed status MAJOR;
+#                                   2.80, MINOR: POST /api/client-certs/ca/reset
+#                                   takes ml-dsa-44, ml-dsa-65 and ml-dsa-87 as
+#                                   key_algorithm, for a post-quantum client CA
+#                                   (#1584). A new accepted value of an optional
+#                                   request field; every value accepted before
+#                                   means what it meant.
+#                                   2.81, MINOR: the crypto report classifies
+#                                   ML-DSA keys and signatures as pqc (#1587). A
+#                                   certificate with an ML-DSA key is
+#                                   quantum_vulnerable true when a classical
+#                                   algorithm signed it, null when its signature
+#                                   is missing or not recognised, false only when
+#                                   the signature is ML-DSA too; detail names the
+#                                   classical part. MINOR, as 2.63: such a
+#                                   certificate was counted as not known, and
+#                                   every certificate of another algorithm reads
+#                                   as before.
+#                                   2.82, MINOR: a client certificate whose key is
+#                                   ML-DSA, which only a CSR brings, has key_type
+#                                   ml-dsa-44, ml-dsa-65 or ml-dsa-87 in its
+#                                   record, where it was null (#1585); and the
+#                                   pfx download of a CSR-issued certificate says
+#                                   CertMate holds no private key for it, where it
+#                                   said "not found", still 404. MINOR, as 2.63: a
+#                                   new value where null stood, and no status
+#                                   changes.
+#                                   2.83, MINOR: Chrome's P-256 CA rule
+#                                   (2027-03-15). POST /api/probe chain entries
+#                                   carry their key; GET /api/inventory records
+#                                   carry chain_cas, the CA certificates last seen
+#                                   above them (null when none were); the crypto
+#                                   report carries chrome_p256_ca,
+#                                   chrome_p256_ca_unknown, chrome_p256_ca_cutoff
+#                                   and, per asset, p256_ca_in_chain (null: no
+#                                   chain seen; []: no P-256 CA) and
+#                                   chrome_p256_ca_note. The image's probe (Python
+#                                   3.12) now reads the served chain, so its
+#                                   chain lists the intermediates and
+#                                   chain_available is true where it was false:
+#                                   the field means what it always meant.
+#                                   2.84, MINOR: Chrome's P-256 CA rule leaves a
+#                                   private CA out, as it always said. Chain
+#                                   entries (POST /api/probe, chain_cas) carry
+#                                   under_public_root (a public root or signed
+#                                   by one, against Mozilla's root store; null
+#                                   when CertMate has no store); a P-256 CA in
+#                                   a chain with none is counted in the crypto
+#                                   report's new chrome_p256_ca_private, not in
+#                                   chrome_p256_ca, and its asset has
+#                                   p256_ca_private true. Each asset carries
+#                                   name (subject CN, else first DNS name, else
+#                                   managed domain); the CSV gains a last
+#                                   column, name.
+#                                   2.85, MINOR: a certificate (GET
+#                                   /api/certificates and its detail) carries
+#                                   its public key as the crypto report reads
+#                                   it: key_algorithm, key_size, key_curve,
+#                                   key_classification (the report's
+#                                   key_classification) and key_detail, all
+#                                   null when there is no certificate to read
+#                                   (#1578). New fields; nothing else changes.
+#                                   2.86, MINOR: POST /api/deploy/test/<hook_id>
+#                                   takes no body (#1582): no body runs the hook
+#                                   for test.example.com, as {} does, where it
+#                                   answered 500. A body, when there is one,
+#                                   must be a JSON object sent as
+#                                   application/json; anything else is a 400 and
+#                                   the hook does not run. A body of [], "", 0,
+#                                   false or null answered 200 and ran the hook
+#                                   for test.example.com; a form or malformed
+#                                   body, a JSON object sent as another type,
+#                                   and any other JSON value answered 500. The
+#                                   rule below calls a changed status MAJOR;
 #                                   counted MINOR as 2.38 and 2.73 counted
-#                                   theirs: both old answers were a server error
-#                                   for a request, and the call with an object
-#                                   answers as before.
+#                                   theirs: the dashboard always sends an
+#                                   object, and none of those bodies is a way to
+#                                   ask for the default domain.
 #
 # Bump the MINOR when the surface grows in a way a caller can ignore: a new
 # endpoint, a new field on a response, a new optional request field. Bump the
@@ -971,7 +1037,7 @@ METADATA_SCHEMA_VERSION = 1
 # snapshot lists these), a route with no 2xx answer (listed with its reason), the
 # dashboard's /api/web/ calls, or a change of MEANING with the structure
 # unchanged: for those, read the rule and move the number yourself.
-API_CONTRACT_VERSION = '2.80'
+API_CONTRACT_VERSION = '2.86'
 
 # Protocols the deployment probe can speak. A domain fact, not an API one: the
 # service validates against it and modules/api/tls_probe drives it (#672 — it

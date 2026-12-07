@@ -1,3 +1,5 @@
 # flake8 for the CI lint job, locked with hashes in requirements-lint.lock by
 # scripts/regenerate_lockfiles.sh. The same pin as requirements-test.txt.
 flake8==7.5.0
+# bandit for the CI security step (medium and above), from the same hashed lock as flake8.
+bandit==1.9.4

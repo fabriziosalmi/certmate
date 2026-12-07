@@ -23,6 +23,13 @@ Schema (versioned via ``PRAGMA user_version``):
 * ``endpoints`` — every ``(host, port)`` a fingerprint was observed at, each
   with its own ``first_seen`` / ``last_seen`` (cascade-deleted with the cert).
 
+v6 adds the CA certificates last seen above each certificate (``chain_cas``, a
+JSON array of chain entries with their keys, and ``chain_seen_at``): from the
+``chain.pem`` CertMate holds, or from the chain a server sent. Like revocation it
+is mutable, since one leaf can be served under different chains; the last one
+seen is kept, and an observation that saw no CA certificate leaves it as it was.
+The crypto report reads it for Chrome's P-256 CA rule (see ``crypto_report``).
+
 v5 adds ``domain_health``: the last answer to the checks that are about the
 name rather than the certificate — SPF, DMARC, MX, blocklists and HSTS (see
 ``domain_health.py``). One row per name, holding whichever checks apply to it.
@@ -58,7 +65,7 @@ from .utils import utc_now_iso
 logger = logging.getLogger(__name__)
 
 # Bump when the schema changes and add a migration branch in ``_migrate``.
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 # Recognised discovery sources. ``issued`` = CertMate minted it; ``probed`` =
 # seen live via the TLS probe; ``ct-log`` = discovered in Certificate
@@ -150,6 +157,12 @@ _REVOCATION_COLUMNS = (
     ('revocation_checked_at', 'TEXT'),
 )
 
+# v5 -> v6: the CA certificates last seen above each certificate.
+_CHAIN_COLUMNS = (
+    ('chain_cas', 'TEXT'),              # JSON array of cert_probe chain entries, leaf excluded
+    ('chain_seen_at', 'TEXT'),
+)
+
 
 class CertInventory:
     """A SQLite-backed, fingerprint-keyed certificate inventory."""
@@ -224,6 +237,12 @@ class CertInventory:
                 conn.executescript(_EXPIRY_NOTICE_SCHEMA)
             if version < 5:
                 conn.executescript(_DOMAIN_HEALTH_SCHEMA)
+            if version < 6:
+                existing = {r['name'] for r in conn.execute('PRAGMA table_info(certificates)')}
+                for name, sql_type in _CHAIN_COLUMNS:
+                    if name not in existing:
+                        # Both parts are module constants above, never input.
+                        conn.execute(f'ALTER TABLE certificates ADD COLUMN {name} {sql_type}')
             conn.execute(f'PRAGMA user_version = {SCHEMA_VERSION}')
             logger.info(
                 "Certificate inventory schema initialised at %s (v%d)",
@@ -380,7 +399,29 @@ class CertInventory:
         )
         if fingerprint and isinstance(probe_result.get('revocation'), dict):
             self.record_revocation(fingerprint, probe_result['revocation'])
+        if fingerprint and probe_result.get('chain_available'):
+            # The served chain begins with the leaf; what is above it is the CAs.
+            self.record_chain(fingerprint, [
+                entry for entry in probe_result.get('chain') or []
+                if isinstance(entry, dict) and entry.get('fingerprint_sha256') != fingerprint
+            ], seen_at=observed_at)
         return fingerprint
+
+    def record_chain(self, fingerprint, cas, seen_at=None):
+        """Store the CA certificates seen above *fingerprint* (chain entries, leaf excluded).
+
+        An empty list is not stored: a server that sent its leaf alone says nothing
+        about the CAs a browser will find above it, and it must not erase the chain
+        the ``chain.pem`` CertMate holds named. Returns True if the row was updated.
+        """
+        if not cas:
+            return False
+        with self._write_conn() as conn:
+            cur = conn.execute(
+                "UPDATE certificates SET chain_cas = ?, chain_seen_at = ? WHERE fingerprint = ?",
+                (json.dumps(list(cas)), seen_at or utc_now_iso(), fingerprint),
+            )
+            return cur.rowcount > 0
 
     def record_revocation(self, fingerprint, revocation):
         """Store the latest revocation answer for *fingerprint*.
@@ -736,6 +777,7 @@ def _row_to_record(cert_row, endpoint_rows):
         'first_seen': cert_row['first_seen'],
         'last_seen': cert_row['last_seen'],
         'revocation': _revocation_view(cert_row),
+        'chain_cas': _chain_view(cert_row),
         'endpoints': [
             {
                 'host': e['host'],
@@ -746,6 +788,15 @@ def _row_to_record(cert_row, endpoint_rows):
             for e in endpoint_rows
         ],
     }
+
+
+def _chain_view(cert_row):
+    """The CA certificates last seen above the certificate, or None when none were seen."""
+    try:
+        cas = json.loads(cert_row['chain_cas']) if cert_row['chain_cas'] else None
+    except (ValueError, TypeError):
+        return None
+    return cas if isinstance(cas, list) and cas else None
 
 
 def _revocation_view(cert_row):

@@ -61,7 +61,8 @@ with the new values and send `POST /api/client-certs/ca/reset` without a
 | `CERTMATE_CLIENT_CA_ORGANIZATION`        |          | `CertMate`              | Organisation (`O`) of the client CA |
 | `CERTMATE_CLIENT_CA_ORGANIZATIONAL_UNIT` |          | `Certificate Authority` | Organisational unit (`OU`) of the client CA |
 | `CERTMATE_CLIENT_CA_COMMON_NAME`         |          | `CertMate CA`           | Common name (`CN`) of the client CA: the issuer name every client certificate shows |
-| `CERTMATE_CLIENT_CA_KEY_ALGORITHM`       |          | `rsa-4096`              | Key of the client CA: `rsa-4096`, `ecdsa-p256` or `ecdsa-p384`. Read only when the CA is created, like the subject: an existing CA keeps its key. A P-384 CA signs with SHA-384. Anything else: the instance refuses to start, naming the variable |
+| `CERTMATE_CLIENT_CA_KEY_ALGORITHM`       |          | `rsa-4096`              | Key of the client CA: `rsa-4096`, `ecdsa-p256`, `ecdsa-p384`, or the post-quantum `ml-dsa-44`, `ml-dsa-65`, `ml-dsa-87` ([post-quantum](./post-quantum.md)). Read only when the CA is created, like the subject: an existing CA keeps its key. A P-384 CA signs with SHA-384. Anything else: the instance refuses to start, naming the variable |
+| `CERTMATE_ACME_CA_KEY_ALGORITHM`         |          | `rsa-4096`              | Key of the [ACME server](./acme-server.md)'s root, with the same values as `CERTMATE_CLIENT_CA_KEY_ALGORITHM`. Read only when the root is created, on its first issuance: an existing root keeps its key. An ML-DSA root signs with ML-DSA, and only clients and relying parties with ML-DSA support accept what it signs ([which clients](./acme-server.md#post-quantum-certificates)). Anything else: the instance refuses to start, naming the variable |
 | `CERTMATE_CLIENT_CERT_DEFAULT_COUNTRY`   |          | `CH`                    | Country of a client certificate issued without one: a create request that leaves it out or blank, and a CSV batch row without it. A value in the request wins, and a renewal keeps the country the certificate was issued with. Not a two-letter code: the instance refuses to start, naming the variable |
 | `CERTMATE_CLIENT_CERT_DEFAULT_STATE`     |          | `Switzerland`           | State or province of a client certificate issued without one, in the same cases |
 | `CERTMATE_CLIENT_CERT_DEFAULT_ORGANIZATION` |       | `CertMate`              | Organisation (`O`) of a client certificate issued without one, in the same cases. It is also what the Organization field of the create form starts with. More than 64 characters: the instance refuses to start |
@@ -89,6 +90,11 @@ whatever the default says by then. A certificate issued before the key was
 recorded is renewed with the kind of key its certificate has. An ECDSA
 certificate carries the `digitalSignature` key usage alone: `keyEncipherment`
 is an RSA operation.
+
+CertMate does not generate an ML-DSA key. A certificate issued from a CSR has
+the device's key, and an ML-DSA key there (ML-DSA-44, 65 or 87) is accepted and
+named in the record as `ml-dsa-44`, `ml-dsa-65` or `ml-dsa-87`, with the
+`digitalSignature` key usage alone ([post-quantum](./post-quantum.md)).
 
 With a CSR (`generate_key` false) the key is the device's, and a key option
 beside it is refused with 400. EAP-TLS in WPA3-Enterprise 192-bit mode, for

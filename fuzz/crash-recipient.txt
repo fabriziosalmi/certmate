@@ -1,0 +1,3 @@
+# The age public key the nightly fuzz run (fuzz/run_silently.sh) encrypts a finding to.
+# The private key is held by the maintainer, outside this repository.
+age13j0zuhtzc6wvxrud5sta95prgm46phe90nsa89ehrk68leg0hczsmwezda

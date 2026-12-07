@@ -276,6 +276,11 @@ rather than written by hand:
   "renews_at": "2026-11-03T08:41:10Z",
   "expiry_status": "ok",
   "not_before": "2026-09-01T09:17:12Z",
+  "key_algorithm": "ECDSA",
+  "key_size": 256,
+  "key_curve": "secp256r1",
+  "key_classification": "acceptable",
+  "key_detail": "elliptic curve secp256r1",
   "private_key_present": true,
   "private_key_state": "present",
   "reissue_required": false,
@@ -361,6 +366,38 @@ does not force renewal.
 `missing` and `mismatched` force `needs_renewal`, because a certificate that
 cannot serve TLS has nothing to wait for. Restoring a share-safe backup
 produces certificates with no key, which is the case this exists for.
+
+##### What key does it have?
+
+The certificate's public key, read and classified the way the
+[cryptographic readiness report](#cryptographic-readiness-report) reads it, so a
+certificate reads the same in both. Since API contract **2.85**.
+
+| field | meaning |
+| :--- | :--- |
+| `key_algorithm` | `RSA`, `ECDSA`, `Ed25519`, `Ed448`, `DSA`, `ML-DSA-44`, `ML-DSA-65`, `ML-DSA-87`, or `Unknown` for a key that cannot be read or named. |
+| `key_size` | Bits: the modulus for RSA and DSA, the curve size for ECDSA, `256` for Ed25519, `448` for Ed448. `null` for ML-DSA, whose parameter set is its name, and for `Unknown`. |
+| `key_curve` | The curve of an ECDSA key, named as the `cryptography` library names it (`secp256r1`, `secp384r1`, `secp521r1`, or another curve the key is on). `null` for every other algorithm. |
+| `key_classification` | `weak`, `acceptable`, `modern`, `pqc` or `unknown`, the table below. The same value as the report's `key_classification` for the same certificate. |
+| `key_detail` | Why the key has its class, in the report's words: the table below, where `<bits>` is `key_size` and `<curve>` is `key_curve`. |
+
+All five are `null` when there is no certificate to read: none on disk, or one
+that does not parse. A certificate whose key cannot be loaded is still read: its
+key is `Unknown` and its expiry is there.
+
+| `key_classification` | the key | `key_detail` |
+| :--- | :--- | :--- |
+| `weak` | RSA under 2048 bits, ECDSA on a curve other than P-256, P-384 and P-521, or DSA | `RSA <bits>-bit is below 2048-bit`, `elliptic curve <curve> below P-256`, `DSA is deprecated` |
+| `acceptable` | RSA from 2048 bits, or ECDSA on P-256, P-384 or P-521 | `RSA <bits>-bit`, `elliptic curve <curve>` |
+| `modern` | Ed25519 or Ed448 | `Ed25519`, `Ed448` |
+| `pqc` | ML-DSA-44, ML-DSA-65 or ML-DSA-87 | `ML-DSA-44 (post-quantum)`, `ML-DSA-65 (post-quantum)`, `ML-DSA-87 (post-quantum)` |
+| `unknown` | `key_algorithm` is `Unknown` | `Unknown` |
+
+The class is the key's alone. The report's `classification` is the worse of the
+key and the signature, so a certificate signed with SHA-1 is `weak` there and
+can be `acceptable` here. The dashboard shows the key under each certificate's
+name and in its details, as `RSA 2048`, `ECDSA P-256`, `Ed25519`, `ML-DSA-65` or
+`Unknown`, and marks only a `weak` one, with `key_detail` on hover.
 
 ##### When will it renew?
 
@@ -960,8 +997,9 @@ rebuild with the subject resolved at start — `client_ca_subject`, else the
 variables, a restart and a reset without `subject` applies them.
 
 `key_algorithm` is optional too, since API contract **2.65**: `rsa-4096`, `ecdsa-p256` or
-`ecdsa-p384`, the new CA's key. Omit it to rebuild with the key the instance was started
-with, `CERTMATE_CLIENT_CA_KEY_ALGORITHM` or else `rsa-4096`. A P-384 CA signs with SHA-384,
+`ecdsa-p384`, the new CA's key, and since **2.80** `ml-dsa-44`, `ml-dsa-65` or `ml-dsa-87`
+for a post-quantum root (see [post-quantum](./post-quantum.md)). Omit it to rebuild with the key the instance was started
+with, `CERTMATE_CLIENT_CA_KEY_ALGORITHM` or else `rsa-4096`. A P-384 CA signs with SHA-384, an ML-DSA CA with ML-DSA itself (no separate hash),
 every other with SHA-256. Anything else is refused with 400 before the CA is touched.
 
 **What it does.** Backs up the existing CA, generates a new one, and removes
@@ -1017,7 +1055,10 @@ Create a new client certificate.
   `elliptic_curve` (`secp256r1`, `secp384r1`) for ECDSA. Left out, the
   `client_cert_key_type` setting applies, RSA 2048 by default. Refused with 400
   beside a `csr`. A renewal keeps the kind of key
-  ([Configuration](./configuration.md#the-key-of-a-client-certificate)).
+  ([Configuration](./configuration.md#the-key-of-a-client-certificate)). CertMate does not
+  generate an ML-DSA key; a `csr` may carry one. Since API contract **2.82**, the record of
+  a certificate whose key is ML-DSA has `key_type` `ml-dsa-44`, `ml-dsa-65` or `ml-dsa-87`,
+  with `key_size` and `elliptic_curve` null; before, all three were null.
 
 Left out or left blank, each of these four takes its default, and so does a
 CSV batch row that leaves its column out or empty. A renewal does not: it
@@ -1325,6 +1366,9 @@ Download certificate, private key, or CSR file.
 **Parameters**:
 - `identifier` - Certificate ID
 - `type` - File type: `crt`, `key`, `csr`, or `pfx` (encrypted PKCS#12; requires a PFX password set in Settings, operator role)
+
+A certificate issued from a CSR has no private key in CertMate, so its `key` and `pfx`
+answer 404. For `pfx` the message says so, where it said "Client certificate not found".
 
 **Response** (200 OK):
 - Content-Type: `application/octet-stream`
@@ -2552,7 +2596,10 @@ the inventory stores, described in
   condition;
 - `revocation` is the verified OCSP/CRL answer, or `null` when
   `check_revocation` is false. It is never `good` unless a signed, current
-  answer said so — see [Revocation](discovery-inventory.md#revocation).
+  answer said so — see [Revocation](discovery-inventory.md#revocation);
+- since API contract **2.83**, each `chain` entry carries its `key`
+  (`type`, `size`, `curve`), and the image reads the served chain, where it
+  answered the leaf alone with `chain_available: false`.
 
 This is how another tool asks CertMate what is being served rather than
 implementing TLS again. It is rate-limited as its own category, because each
@@ -2582,6 +2629,11 @@ discovery has probed them: each one is read from disk at startup and after every
 issuance and renewal, and recorded as managed, with source `issued` (or `imported`
 for an upload not renewed yet), its `managed_domain`, and no endpoint. Before 2.68
 they appeared only once a discovery sweep had probed their host.
+
+Since API contract **2.83** every certificate carries `chain_cas`: the CA
+certificates last seen above it, each with its subject, issuer, fingerprint and
+`key`, from the `chain.pem` CertMate holds or from the chain a server sent; `null`
+when none was seen. A server that sends its leaf alone does not erase it.
 
 Since API contract **2.36** every certificate carries `superseded`, and the summary
 carries a `superseded` count. A certificate is superseded when **every endpoint it
@@ -2675,11 +2727,42 @@ inventory, not a recommendation engine: it counts what is deployed and says
 what is behind. Add `?format=csv` for the per-asset table.
 
 `quantum_vulnerable` counts the certificates whose key algorithm is quantum-vulnerable
-(RSA, ECDSA, EdDSA, DSA). Since API contract **2.63**, a certificate whose key algorithm
+(RSA, ECDSA, EdDSA, DSA). Since API contract **2.81**, ML-DSA keys and signatures are
+classified `pqc`, and a certificate with an ML-DSA key is quantum-vulnerable when a classical
+algorithm signed it (its `detail` names the classical part), not known when its signature is
+missing or not recognised, and safe only when the signature is ML-DSA too; before, an
+ML-DSA certificate was counted in `quantum_vulnerability_unknown`. Since API contract **2.63**, a certificate whose key algorithm
 the report does not recognise is counted in `quantum_vulnerability_unknown` instead, and
 its asset's `quantum_vulnerable` is `null` ("not known"), where it was `false`; the CSV
 says `unknown`. The deprecation notes cite NIST IR 8547 (Final, October 2026): RSA,
 ECDSA and EdDSA deprecated after 2030, disallowed after 2035.
+
+Since API contract **2.83**, the report also applies Chrome's P-256 CA rule: from
+`chrome_p256_ca_cutoff` (`2027-03-15T00:00:00Z`), Chrome 164 and later block a
+certificate whose chain to a Chrome Root Store root has a CA certificate with an
+ECDSA P-256 key. Each asset's `p256_ca_in_chain` lists the CA certificates with a
+P-256 key among those last seen above it (`[]` when none is P-256, `null` when no
+CA certificate was seen), with the rule in `chrome_p256_ca_note` when the list is
+not empty. `chrome_p256_ca` counts the certificates caught and
+`chrome_p256_ca_unknown` those with no chain seen. The CSV column
+`p256_ca_in_chain` says the names, `none` or `no chain seen`. The chain comes from
+the `chain.pem` (or `fullchain.pem`) CertMate holds for a certificate it manages,
+and from the chain a server sent for a probed one; a root the server does not send
+is not read. See [post-quantum](./post-quantum.md#chromes-p-256-ca-rule).
+
+Since API contract **2.84**, a private CA is left out, as the rule leaves it out.
+Each chain entry carries `under_public_root`: `true` when the CA certificate is a
+root of Mozilla's root store (certifi, close to the Chrome Root Store but not the
+same) or is signed by one, `false` when not, `null` when CertMate has no store to
+check against. A P-256 CA in a chain whose entries are all `false` is counted in
+`chrome_p256_ca_private`, not in `chrome_p256_ca`; its asset has `p256_ca_private:
+true` and a note saying the rule does not reach it, and the CSV adds
+`(private CA, not affected)`. A chain recorded before 2.84 has no
+`under_public_root` and is counted as caught until it is seen again (at startup
+for the certificates CertMate holds, on the next discovery sweep for probed ones). Each asset
+also carries `name`: the subject CN, else the first DNS name, else the domain
+CertMate manages it under (certbot's certificates often have no CN); the CSV has
+it as its last column.
 
 #### Domain registrations
 

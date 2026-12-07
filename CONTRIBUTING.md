@@ -27,19 +27,20 @@ pip install -r requirements-test.txt   # pytest + playwright, and the in-repo SD
 python app.py
 ```
 
-`make setup` does the same from `requirements.lock` (what the image and the installer run, with
-the test requirements on top under it as a constraint) and installs bandit as well. `make help`
+`make setup` does the same from the hashed locks: `requirements.lock` (what the image and the
+installer run) with `requirements-test.lock`, which it constrains, then the two clients editable,
+and flake8 and bandit from `requirements-lint.lock`. `make help`
 lists what else it can do; `make check` is the everyday gate and `make ci` is the CI test job.
 
 `requirements-test.txt` installs `clients/certmate-sdk` and `clients/certmate-cli`
 editable, in that order — the CLI depends on the SDK — so the end-to-end tests
 exercise the real clients against the server they wrap.
 
-flake8 is pinned in `requirements-test.txt`, to the version CI pins. bandit is not in it;
-CI pins it explicitly and so should you:
+flake8 is pinned in `requirements-test.txt`, to the version CI pins. bandit is not in it: it is
+pinned in `requirements-lint.txt`, and CI installs both from that file's hashed lock, as you can:
 
 ```bash
-pip install bandit==1.9.4
+pip install --require-hashes -r requirements-lint.lock
 ```
 
 ## Running the tests
