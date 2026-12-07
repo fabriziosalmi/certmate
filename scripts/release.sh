@@ -15,7 +15,9 @@
 #       the release PR with the version bump, so main never names an unreleased version.
 #   scripts/release.sh publish X.Y.Z
 #       After that PR is merged to main: tag vX.Y.Z and create the GH release
-#       from docs/releases/vX.Y.Z.md. Run this only once CI is green.
+#       from docs/releases/vX.Y.Z.md. Run this only once CI is green. Then open
+#       a draft pull request on the website with the version and a card
+#       drafted from the notes (site_pr, below).
 #
 # Gates (prepare): flake8 (syntax/undefined), the three budgets (complexity, exceptions, ruff),
 # bandit, unit+integration suite,
@@ -468,6 +470,50 @@ else:
   info "GH release"
   printf '%s\n' "$notes" | gh release create "v$version" --title "$title" --notes-file - --latest
   info "Released v$version"
+  site_pr "$version"
+}
+
+# --- the website ----------------------------------------------------------------
+# certmate.org states the current version and lists releases as cards, and
+# nothing here moved them: after v2.61.1 and v2.62.0 the site still announced
+# v2.61.0 until its own daily check opened an issue. So publish ends by opening
+# a DRAFT pull request on the website with the version and a card drafted from
+# the notes (scripts/site_release.py). It is a draft because the card's text is
+# for someone to read before it goes out, and a patch release is usually folded
+# into an earlier card. The release is already out when this runs, so a failure
+# here warns and says what to do by hand; it does not fail the release.
+SITE_REPO="${CERTMATE_SITE_REPO:-fabriziosalmi/certmate-website}"
+
+# Every step ends in `|| return 1`, and git always runs with -C on the clone.
+# `set -e` would not do: it is ignored inside anything tested by `if`, which is
+# how a first version of this, with the clone failing, went on to `git push` in
+# the application's own checkout (release.sh cds there when sourced).
+site_pr_steps() {  # $1 = version, $2 = an empty directory
+  local version="$1" site="$2/site"
+  gh repo clone "$SITE_REPO" "$site" -- --quiet --depth 1 || return 1
+  "$PY" "$ROOT/scripts/site_release.py" --site "$site" --version "$version" \
+    --notes "$ROOT/$(notes_file "$version")" --released "$(date -u +%F)" || return 1
+  git -C "$site" checkout -q -b "release-v$version" || return 1
+  git -C "$site" add src/data/site.ts src/data/whats-new.ts || return 1
+  git -C "$site" commit -q -m "The site announces $version" || return 1
+  git -C "$site" push -q origin "release-v$version" || return 1
+  gh pr create --repo "$SITE_REPO" --draft --base main --head "release-v$version" \
+    --title "The site announces $version" \
+    --body "Opened by \`scripts/release.sh publish $version\` in the application repository. VERSION is $version, and src/data/whats-new.ts has a card drafted from the release notes: its title is the release's heading and its text the notes' first paragraph. Before marking this ready: rewrite the card for the site, list in beforeUpgrading any change that can break an existing setup, and for a patch release fold it into the card of the release it patches." || return 1
+}
+
+site_pr() {  # $1 = version
+  local version="$1" dir
+  dir="$(mktemp -d)"
+  info "Website: draft pull request on $SITE_REPO"
+  if site_pr_steps "$version" "$dir"; then
+    info "  draft pull request opened: review the card, mark it ready, merge"
+  else
+    echo "WARNING: the website pull request was not opened. By hand, in a checkout of $SITE_REPO:" >&2
+    echo "  $PY $ROOT/scripts/site_release.py --site . --version $version --notes $ROOT/$(notes_file "$version") --released $(date -u +%F)" >&2
+    echo "  then commit src/data/site.ts and src/data/whats-new.ts and open a pull request" >&2
+  fi
+  rm -rf "$dir"
 }
 
 # --- dispatch -----------------------------------------------------------------

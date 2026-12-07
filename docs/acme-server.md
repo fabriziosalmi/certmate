@@ -49,7 +49,9 @@ A CA of its own, run apart from CertMate, fits better when you need:
    or from `/acme/root`, and add it to the trust stores of the machines that
    will connect to the certificates' names. It is made the first time it is
    needed: RSA 4096, valid ten years, named `CertMate ACME CA` and six hex
-   digits, so two instances' roots are told apart in a trust store.
+   digits, so two instances' roots are told apart in a trust store. For
+   another key, set `CERTMATE_ACME_CA_KEY_ALGORITHM` before that first
+   issuance (see [Post-quantum certificates](#post-quantum-certificates)).
 4. **Create an EAB key** under **New EAB key**, with the names it may order.
    Its HMAC key is shown once, with the commands for certbot, lego, acme.sh and
    cert-manager filled in. Copy it, then press **I have copied it**.
@@ -152,7 +154,8 @@ Not supported: IPv6 addresses.
   usage the key type calls for. A certificate for addresses alone has an empty
   subject and a critical subject alternative name extension, as RFC 5280
   requires then, and as Let's Encrypt issues them. The CSR's key
-  must be RSA of 2048 to 8192 bits, or EC on P-256 or P-384.
+  must be RSA of 2048 to 8192 bits, EC on P-256 or P-384, or ML-DSA-44,
+  ML-DSA-65 or ML-DSA-87.
 - **Valid 45 days by default**, from 1 to 365 under **Certificate validity**.
   A change applies to the certificates issued from then on.
 
@@ -197,7 +200,9 @@ certificate's own key, through the client, as lego and acme.sh did in the
 interoperability runs. An admin revokes it from the dashboard's **ACME** view.
 The reasons accepted are the RFC 5280 codes 0 (unspecified), 1
 (keyCompromise), 3 (affiliationChanged), 4 (superseded) and 5
-(cessationOfOperation).
+(cessationOfOperation). A certificate with an ML-DSA key is revoked by its
+account only: a request signed with the certificate's own key would need a JWS
+algorithm for ML-DSA, and the server accepts ES256, ES384, ES512 and RS256.
 
 The certificates carry no CRL distribution point and no OCSP address. A relying
 party that must check revocation fetches `/acme/crl` itself: DER, signed by the
@@ -209,6 +214,37 @@ rebuild never goes below the number of the CRL already in `data/acme/ca/crl.pem`
 The certificates it issues carry the same Authority Key Identifier, and the
 renewal information (ARI) identifiers a client computes from it find them, also
 for a root whose Subject Key Identifier was made elsewhere.
+
+## Post-quantum certificates
+
+Two choices, made apart:
+
+- **The root's key.** `CERTMATE_ACME_CA_KEY_ALGORITHM` makes the root with
+  ML-DSA-44, ML-DSA-65 or ML-DSA-87 (FIPS 204), or with ECDSA P-256 or P-384,
+  instead of RSA 4096. It is read only when the root is made, on the first
+  issuance. A root that exists keeps its key, and there is no way to replace
+  it today: an instance that has issued from an RSA root keeps that root. A new
+  root is a new trust anchor, to install on every machine that connects to the
+  certificates' names. An ML-DSA root signs the certificates and the CRL with
+  ML-DSA, so a TLS client or relying party accepts them only with ML-DSA
+  support (OpenSSL 3.5 or later, for example).
+- **The certificate's key.** A CSR may carry an ML-DSA-44, ML-DSA-65 or
+  ML-DSA-87 key, under any root. Under an RSA or ECDSA root the certificate's
+  key is post-quantum and the signature on it is not: the
+  [readiness report](post-quantum.md#inventory) counts it as quantum-vulnerable
+  and says the signature is the classical part.
+
+Measured on 5 December 2026 against an ML-DSA-65 root, by
+`tests/interop/run.sh` (run in CI with `ACME_CA_KEY_ALGORITHM=ml-dsa-65`) and,
+for certbot, by the test suite as well:
+
+| Client | With its own key | With an ML-DSA-65 key in a CSR |
+| --- | --- | --- |
+| certbot 5.8.0 | gets the certificate | gets the certificate (`--csr`) |
+| lego 5.5.2 | gets, renews and revokes the certificate; with an RSA or ECDSA key in a CSR too | the server issues the certificate, and lego cannot read it ("unsupported key type") and saves nothing |
+| acme.sh 3.1.5 | gets, renews and revokes the certificate | refuses the CSR itself ("Cannot read key length from CSR") and sends nothing |
+
+cert-manager was not measured against an ML-DSA root.
 
 ## What it issued, and to whom
 

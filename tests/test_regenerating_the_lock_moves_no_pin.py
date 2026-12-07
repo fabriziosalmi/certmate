@@ -45,8 +45,18 @@ def tree(tmp_path):
                  'requirements.constraints', 'requirements-minimal.constraints',
                  'requirements-build.txt', 'requirements-build.lock',
                  'requirements-lint.txt', 'requirements-lint.lock',
-                 'requirements-galaxy.txt', 'requirements-galaxy.lock'):
+                 'requirements-galaxy.txt', 'requirements-galaxy.lock',
+                 'requirements-test.txt', 'requirements-test.lock',
+                 'requirements-storage-live.txt', 'requirements-storage-live.lock',
+                 'requirements-vault-storage.txt', 'requirements-infisical-storage.txt',
+                 'requirements-publish.txt', 'requirements-publish.lock',
+                 'requirements-fuzz.txt', 'requirements-fuzz.lock'):
         shutil.copy(REPO / name, tmp_path / name)
+    # requirements-test.txt installs the two clients editable, and uv reads their pyproject.toml
+    # to resolve what they depend on.
+    for client in ('certmate-sdk', 'certmate-cli'):
+        shutil.copytree(REPO / 'clients' / client, tmp_path / 'clients' / client,
+                        ignore=shutil.ignore_patterns('__pycache__', '*.egg-info', 'build', 'dist'))
     # The Galaxy lock is resolved for the Python its publish job names.
     (tmp_path / '.github' / 'workflows').mkdir(parents=True)
     shutil.copy(REPO / '.github' / 'workflows' / 'publish-galaxy.yml',
@@ -76,6 +86,8 @@ def test_regenerating_an_unchanged_set_moves_no_pin(tree):
     # bytes, hashes sorted, so it produces no diff to review.
     for name in ('requirements.lock', 'requirements-minimal.lock', 'requirements-build.lock',
                  'requirements-lint.lock', 'requirements-galaxy.lock',
+                 'requirements-test.lock', 'requirements-storage-live.lock', 'requirements-publish.lock',
+                 'requirements-fuzz.lock',
                  'requirements.constraints', 'requirements-minimal.constraints'):
         assert (tree / name).read_text() == (REPO / name).read_text(), (
             f'{name}: regenerating with nothing to change rewrote the file')

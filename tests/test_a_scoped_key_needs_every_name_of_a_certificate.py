@@ -30,7 +30,7 @@ import time
 
 import pytest
 
-from tests.contract_world import Certbot, certbot_standing_in, sealed, warm_up, write_certificate
+from tests.contract_world import Certbot, certbot_standing_in, readers_done, sealed, warm_up, write_certificate, write_record
 from tests.restricted_keys import stored_as_admin_with_domains, the_downgrade_lifted
 
 pytestmark = [pytest.mark.unit]
@@ -70,6 +70,7 @@ def instance(tmp_path_factory):
         os.environ['API_BEARER_TOKEN'] = token
         from modules.factory import create_app
         app, container = create_app()
+        readers_done(container)
 
         certs = tmp / 'certs'
         sans = {CLEAN: ['www.team.example'], MIXED: [f'app.{OTHER}'],
@@ -78,7 +79,7 @@ def instance(tmp_path_factory):
         for name, extra in sans.items():
             write_certificate(certs / name, name, extra)
             if name != BARE:
-                (certs / name / 'metadata.json').write_text(_metadata(name, extra), encoding='utf-8')
+                write_record(certs / name / 'metadata.json', _metadata(name, extra))
         # `torn` keeps its record and loses its certificate: what renewal reissues from.
         (certs / TORN / 'cert.pem').write_bytes(b'')
         for name in (GONE, LOST):

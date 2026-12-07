@@ -9,7 +9,7 @@ is nothing to install and nothing to configure, because nothing exists. The
 This is a supported path, not a workaround. Renewals go through it too.
 
 It is the answer for Total Uptime, Netriplex, Oracle Cloud DNS, an in-house
-DNS server, a DDI appliance with its own API — anything where you can create
+DNS server, a DDI appliance with its own API: anything where you can create
 and delete a TXT record programmatically but nobody has written a plugin.
 
 ## Configuration
@@ -37,7 +37,7 @@ the API:
 | :--- | :--- | :--- |
 | `auth_hook` | **yes** | absolute path to the script that creates the TXT record |
 | `cleanup_hook` | no | absolute path to the script that removes it afterwards |
-| `propagation_seconds` | no | passed to your scripts as an environment variable, not to certbot — see [Waiting is your script's job](#waiting-is-your-scripts-job) |
+| `propagation_seconds` | no | passed to your scripts as an environment variable, not to certbot (see [Waiting is your script's job](#waiting-is-your-scripts-job)) |
 
 Like every other provider, `custom-script` supports more than one account, so
 you can point different domains at different scripts.
@@ -64,8 +64,8 @@ message naming the one that failed:
 | an existing file | the path is a directory, or nothing is there |
 | executable | `chmod -x` |
 | free of whitespace and shell metacharacters | `/opt/My Hooks/auth script.sh` |
-| **not world-writable** | mode `0o002` set — `chmod 777` |
-| **not group-writable** | mode `0o020` set — `chmod 775` |
+| **not world-writable** | mode `0o002` set (`chmod 777`) |
+| **not group-writable** | mode `0o020` set (`chmod 775`) |
 
 The last two are a refusal, not advice: the script runs with CertMate's
 privileges, so anyone who can rewrite it gets those privileges. A warning at
@@ -74,7 +74,7 @@ issuance time is advice nobody reads. `chmod 755` or stricter.
 The whitespace rule is the surprising one, and it is not CertMate being fussy.
 certbot executes manual hooks **through the shell**, and validates them by
 splitting the command on whitespace. A path with a space in it cannot work
-even when quoted — certbot fails with `HookCommandNotFound` on a truncated
+even when quoted: certbot fails with `HookCommandNotFound` on a truncated
 token, which is a baffling message to receive about a file that plainly
 exists. Refusing it up front is the difference between a clear error and an
 afternoon.
@@ -98,16 +98,16 @@ certbot puts these in the environment. Verified against certbot 5.8.0
 
 | variable | auth hook | cleanup hook | what it holds |
 | :--- | :---: | :---: | :--- |
-| `CERTBOT_DOMAIN` | yes | yes | the domain being authenticated — **without** the `_acme-challenge.` prefix |
+| `CERTBOT_DOMAIN` | yes | yes | the domain being authenticated, **without** the `_acme-challenge.` prefix |
 | `CERTBOT_VALIDATION` | yes | yes | the TXT record's value |
 | `CERTBOT_ALL_DOMAINS` | yes | yes | every domain in this certificate, comma-separated |
 | `CERTBOT_REMAINING_CHALLENGES` | yes | yes | how many challenges come after this one |
-| `CERTBOT_AUTH_OUTPUT` | — | yes | whatever your auth hook printed to stdout |
-| `CERTBOT_TOKEN` | — | — | **not set.** It is an HTTP-01 value, and certbot explicitly removes it for DNS-01 |
-| `CERTMATE_DNS_PROPAGATION_SECONDS` | yes | yes | see below — this one is CertMate's, not certbot's |
+| `CERTBOT_AUTH_OUTPUT` | no | yes | whatever your auth hook printed to stdout |
+| `CERTBOT_TOKEN` | no | no | **not set.** It is an HTTP-01 value, and certbot explicitly removes it for DNS-01 |
+| `CERTMATE_DNS_PROPAGATION_SECONDS` | yes | yes | see below; this one is CertMate's, not certbot's |
 
 `CERTBOT_AUTH_OUTPUT` is the intended way to hand something from the auth hook
-to the cleanup hook — a record id, for instance, so cleanup deletes the record
+to the cleanup hook: a record id, for instance, so cleanup deletes the record
 it created rather than searching for one. Print it, and read it back.
 
 Your script must create:
@@ -241,16 +241,16 @@ your script prints to stdout ends up in the certbot log.
 
 Hook scripts execute **with CertMate's privileges**, the same as deploy hooks.
 The paths are configured by an authenticated admin, and the five path checks
-exist to catch mistakes, not to contain a hostile administrator — someone who
+exist to catch mistakes, not to contain a hostile administrator: someone who
 can set `auth_hook` can already run code on the host.
 
-CertMate enforces the two permission rules above — it will not execute a
-world-writable or group-writable hook — but it cannot check the directory the
+CertMate enforces the two permission rules above (it will not execute a
+world-writable or group-writable hook), but it cannot check the directory the
 script sits in. Keep the scripts outside any directory an unprivileged user
 can write to, because a writable directory means the file can be replaced.
 
 ## See also
 
-- [DNS Providers](dns-providers.md) — the providers that need no script
-- [Deploy hooks](deploy-hooks.md) — the other place CertMate runs your scripts,
+- [DNS Providers](dns-providers.md): the providers that need no script
+- [Deploy hooks](deploy-hooks.md): the other place CertMate runs your scripts,
   with the same trust model

@@ -131,6 +131,32 @@ def read_pins(text: str) -> dict[str, str]:
     return {name: version for name, (version, _) in read_entries(text).items()}
 
 
+INCLUDE = re.compile(r'^-r\s+(\S+)\s*$')
+
+
+def requirements_text(path: pathlib.Path, seen: frozenset[pathlib.Path] = frozenset()) -> str:
+    """The text of a requirements file with every `-r` include put in its place.
+
+    A file made only of includes (requirements-storage-live.txt) would otherwise
+    have nothing for `check` to compare with its lock, and the lock could drop a
+    package one of the included files requires without anything saying so. An
+    include is read relative to the file that names it, as pip reads it."""
+    path = path.resolve()
+    if path in seen:
+        raise SystemExit(f'{path.name} includes itself through -r')
+    lines = []
+    for raw in path.read_text(encoding='utf-8').splitlines():
+        include = INCLUDE.match(raw.split('#')[0].strip())
+        if include:
+            included = path.parent / include.group(1)
+            if not included.is_file():
+                raise SystemExit(f'{path.name} includes {include.group(1)} with -r, and there is no such file')
+            lines.append(requirements_text(included, seen | {path}))
+        else:
+            lines.append(raw)
+    return '\n'.join(lines) + '\n'
+
+
 def constraints_path(lock: pathlib.Path) -> pathlib.Path:
     return lock.with_suffix('.constraints')
 
@@ -219,7 +245,7 @@ def check(requirements: pathlib.Path, lock: pathlib.Path) -> list[str]:
     version. Returns the problems, so the caller decides how loudly to fail.
     An empty list means the lock still speaks for that requirements file.
     """
-    text = requirements.read_text(encoding='utf-8')
+    text = requirements_text(requirements)
     direct = read_pins(text)
     locked = read_pins(lock.read_text(encoding='utf-8'))
 
@@ -293,7 +319,7 @@ def main(argv: list[str] | None = None) -> int:
         lock = pathlib.Path(args.lock)
         entries = read_entries(pathlib.Path(args.resolved).read_text('utf-8'))
         resolved = {name: version for name, (version, _) in entries.items()}
-        direct = read_pins(requirements.read_text(encoding='utf-8'))
+        direct = read_pins(requirements_text(requirements))
         missing = sorted(set(direct) - set(resolved))
         if missing:
             print(f'::error::the resolution is missing pinned packages: {missing}', file=sys.stderr)

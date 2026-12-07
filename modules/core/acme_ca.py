@@ -7,6 +7,13 @@ data/acme/ca/, which backups carry and share-safe backups carry without its
 key. It signs leaves directly (G2): an intermediate would protect a root key
 kept elsewhere, and this one would sit on the same host.
 
+Its key is RSA 4096 unless CERTMATE_ACME_CA_KEY_ALGORITHM names another of
+PrivateCAGenerator.KEY_ALGORITHMS when the root is created (#1586): ECDSA P-256
+or P-384, or the post-quantum ML-DSA-44, ML-DSA-65 or ML-DSA-87. Like the client
+CA's, it is read only then: a root that exists keeps its key, because every
+machine that trusts it would have to be given a new one. An ML-DSA root signs
+the leaves and the CRL with ML-DSA itself, with no separate hash.
+
 The leaf is built here, not copied from the CSR. The CSR proves the key and
 names the identifiers (the server has checked both against the order); the
 certificate carries the order's identifiers, DNS names as dNSName and
@@ -25,11 +32,17 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from cryptography import x509
-from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec, rsa
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
-from .private_ca import PrivateCAGenerator, authority_key_identifier_for
+from .private_ca import (
+    PrivateCAGenerator,
+    _ml_dsa_name,
+    _signature_hash,
+    authority_key_identifier_for,
+    checked_key_algorithm,
+)
 
 CLOCK_SKEW = timedelta(minutes=5)
 # 45 days (decision D3 on #476): inside the 47 days public certificates are
@@ -53,12 +66,13 @@ EC_CURVES = frozenset({'secp256r1', 'secp384r1'})
 
 
 class AcmeCA:
-    def __init__(self, ca_dir):
-        # Read when the root is created and never again (PrivateCAGenerator).
+    def __init__(self, ca_dir, key_algorithm=None):
+        # Read when the root is created and never again (PrivateCAGenerator),
+        # the key algorithm as well (#1586): None is RSA 4096.
         # The suffix tells two instances' roots apart in a trust store.
         subject = {'organization': 'CertMate', 'organizational_unit': 'ACME',
                    'common_name': f'CertMate ACME CA {os.urandom(3).hex()}'}
-        self.generator = PrivateCAGenerator(Path(ca_dir), subject=subject)
+        self.generator = PrivateCAGenerator(Path(ca_dir), subject=subject, key_algorithm=key_algorithm)
         self._lock = threading.Lock()
 
     def ready(self):
@@ -103,7 +117,8 @@ class AcmeCA:
             # its identifiers from the same value (acme_server._ca_key_identifier).
             .add_extension(authority_key_identifier_for(ca_cert), critical=False)
         )
-        return builder.sign(ca_key, hashes.SHA256())
+        # SHA-256 for an RSA root, as always; ML-DSA signs the message itself (#1586).
+        return builder.sign(ca_key, _signature_hash(ca_key))
 
     def crl_der(self, records):
         """The CRL of this CA over *records* (serial_number, revoked_at, reason_revoked), DER."""
@@ -113,8 +128,23 @@ class AcmeCA:
         return x509.load_pem_x509_crl(pem).public_bytes(serialization.Encoding.DER) if pem else None
 
 
+def acme_ca_key_algorithm_from_environment():
+    """CERTMATE_ACME_CA_KEY_ALGORITHM: the key a new ACME root is created with (#1586).
+
+    The values of the client CA's variable; unset or empty is None (RSA 4096). Anything
+    else raises, naming the variable, so the instance stops before a root is made.
+    """
+    return checked_key_algorithm('CERTMATE_ACME_CA_KEY_ALGORITHM', os.environ.get('CERTMATE_ACME_CA_KEY_ALGORITHM'))
+
+
 def csr_key_refusal(public_key):
-    """Why a CSR's key cannot be certified, or None."""
+    """Why a CSR's key cannot be certified, or None.
+
+    ML-DSA-44, 65 and 87 keys are certified under any root (#1586): a leaf under an
+    RSA or ECDSA root then has a post-quantum key and a classical signature, which the
+    readiness report says (crypto_report)."""
+    if _ml_dsa_name(public_key):
+        return None
     if isinstance(public_key, rsa.RSAPublicKey):
         if not MIN_RSA_BITS <= public_key.key_size <= MAX_RSA_BITS:
             return f'An RSA key must have {MIN_RSA_BITS} to {MAX_RSA_BITS} bits, not {public_key.key_size}'
@@ -123,11 +153,11 @@ def csr_key_refusal(public_key):
         if public_key.curve.name not in EC_CURVES:
             return f'An EC key must be on P-256 or P-384, not {public_key.curve.name}'
         return None
-    return 'The key must be RSA or EC'
+    return 'The key must be RSA, EC or ML-DSA'
 
 
 def _key_usage(public_key):
-    # keyEncipherment is for RSA key transport; an EC key never does it.
+    # keyEncipherment is for RSA key transport; an EC or ML-DSA key never does it.
     return x509.KeyUsage(
         digital_signature=True, content_commitment=False,
         key_encipherment=isinstance(public_key, rsa.RSAPublicKey), data_encipherment=False,

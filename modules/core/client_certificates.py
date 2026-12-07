@@ -19,7 +19,7 @@ from cryptography import x509
 from cryptography.hazmat.primitives import serialization
 from cryptography.x509.oid import NameOID
 
-from .private_ca import PrivateCAGenerator
+from .private_ca import PrivateCAGenerator, _ml_dsa_name
 from .csr_handler import CSRHandler
 from .constants import MIN_CERTIFICATE_VALIDITY_DAYS, MAX_CERTIFICATE_VALIDITY_DAYS
 
@@ -141,14 +141,20 @@ def _key_shape(key_type, key_size, elliptic_curve):
 
 
 def _key_options_of(certificate):
-    """key_type/key_size/elliptic_curve of a certificate's key, None for another algorithm."""
+    """key_type/key_size/elliptic_curve of a certificate's key, None for another algorithm.
+
+    An ML-DSA key, which only a CSR brings (#1585), is named by its parameter set
+    (ml-dsa-44, ml-dsa-65, ml-dsa-87), with no size and no curve. CertMate never generates
+    one, and a CSR-issued certificate is not renewed server-side (#422), so this name never
+    reaches key generation.
+    """
     from cryptography.hazmat.primitives.asymmetric import ec, rsa
     key = certificate.public_key()
     if isinstance(key, rsa.RSAPublicKey):
         return {'key_type': 'rsa', 'key_size': key.key_size, 'elliptic_curve': None}
     if isinstance(key, ec.EllipticCurvePublicKey):
         return {'key_type': 'ecdsa', 'key_size': None, 'elliptic_curve': key.curve.name}
-    return {'key_type': None, 'key_size': None, 'elliptic_curve': None}
+    return {'key_type': _ml_dsa_name(key), 'key_size': None, 'elliptic_curve': None}
 
 
 def _key_usage_names(certificate):

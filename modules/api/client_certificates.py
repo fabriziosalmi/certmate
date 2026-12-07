@@ -181,6 +181,16 @@ def _settings_of(settings_manager):
     return settings_manager.load_settings() if settings_manager else {}
 
 
+def _no_pfx_message(manager, identifier):
+    """Why no PKCS#12 came for *identifier*. A certificate issued from a CSR exists, but its
+    private key never reached CertMate: that is said, not "not found" (#1585)."""
+    metadata = manager.get_certificate_metadata(identifier)
+    if metadata and metadata.get('csr_required'):
+        return (f"{identifier} was issued from a CSR: CertMate does not hold its private key, "
+                "so it cannot build a PKCS#12 for it")
+    return f"Client certificate not found: {identifier}"
+
+
 def _client_cert_key_shape(data, settings, generate_key):
     """The key shape a create request asks for, or the settings' default (#1421).
 
@@ -475,7 +485,8 @@ def _build_ca_reset_resource(auth_manager, client_cert_manager, crl_manager,
                                    "organization, organizational_unit and common_name")
 
                     actor = getattr(getattr(request, 'current_user', None), 'get', lambda *_: None)('username')
-                    # The new CA's key (#1421): rsa-4096, ecdsa-p256 or ecdsa-p384. Left out,
+                    # The new CA's key (#1421, #1584): rsa-4096, ecdsa-p256, ecdsa-p384,
+                    # ml-dsa-44, ml-dsa-65 or ml-dsa-87. Left out,
                     # the instance's configured one. The manager validates it, with the subject.
                     success, error, summary = client_cert_manager.reset_certificate_authority(
                         subject=subject, actor=actor, key_algorithm=data.get('key_algorithm'))
@@ -673,7 +684,7 @@ def create_client_certificate_resources(api, managers):
                         abort(400, "Set a PFX password in Settings to enable PKCS#12 export")
                     pfx_bytes = client_cert_manager.build_pfx(identifier, password.encode())
                     if not pfx_bytes:
-                        abort(404, f"Client certificate not found: {identifier}")
+                        abort(404, _no_pfx_message(client_cert_manager, identifier))
                     _record_download(audit_logger, client_cert_manager, identifier, file_type, True)
                     return send_file(
                         BytesIO(pfx_bytes),

@@ -1,0 +1,7 @@
+# What ci.yml's storage-live job installs on top of requirements.lock: the test requirements and the
+# two optional backends it runs against a live server. Locked with hashes in
+# requirements-storage-live.lock by scripts/regenerate_lockfiles.sh, for x86_64 only: the
+# Infisical SDK is a compiled core, and 2.3.5 is the last release with an x86_64 Linux wheel.
+-r requirements-test.txt
+-r requirements-vault-storage.txt
+-r requirements-infisical-storage.txt

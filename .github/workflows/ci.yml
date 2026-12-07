@@ -131,8 +131,8 @@ jobs:
         flake8 . --count --exit-zero --max-line-length=127 --statistics
 
     - name: Security check with bandit
+      # bandit comes from requirements-lint.lock, with hashes, installed with flake8 above.
       run: |
-        pip install bandit==1.9.4
         bandit -r modules/ app.py --severity-level medium
 
     - name: Run tests with coverage
@@ -289,6 +289,17 @@ jobs:
           docker cp scripts/check_hybrid_key_exchange.py "$cid":/app/scripts/check_hybrid_key_exchange.py
           if ! docker exec "$cid" python /app/scripts/check_hybrid_key_exchange.py; then
             echo "::error::$req built an image whose TLS client no longer offers hybrid post-quantum key exchange (X25519MLKEM768)"
+            docker rm -f "$cid" >/dev/null 2>&1 || true
+            exit 1
+          fi
+
+          # A client CA with an ML-DSA root (#1584) is useful only if the image's TLS stack
+          # verifies its chain. The runner's OpenSSL may predate ML-DSA, so the answer is
+          # measured here: CertMate's own code makes the CA and both leaves, and an mTLS
+          # handshake must succeed while two controls (each side trusting another CA) refuse.
+          docker cp scripts/check_ml_dsa_client_ca.py "$cid":/app/scripts/check_ml_dsa_client_ca.py
+          if ! docker exec "$cid" python /app/scripts/check_ml_dsa_client_ca.py; then
+            echo "::error::$req built an image in which an ML-DSA client CA chain does not verify in an mTLS handshake"
             docker rm -f "$cid" >/dev/null 2>&1 || true
             exit 1
           fi
@@ -511,13 +522,15 @@ jobs:
         python-version: '3.12'
 
     - name: Install the locked set and the pinned tools
-      # The image's own sequence: the tools and the lock with --require-hashes,
-      # then the test requirements constrained by the lock's pins without
-      # hashes (requirements.constraints), as the Dockerfile layers the extras.
+      # The image's own sequence: the tools and the lock with --require-hashes, with the test
+      # requirements from requirements-test.lock in the same hashed install (that lock is
+      # constrained by the main one, so a shared package is the version the image ships), then
+      # the two clients, which have no file to hash, without their dependencies and with the
+      # build backend from the lock.
       run: |
         python -m pip install --require-hashes -r requirements-build.lock
-        pip install --require-hashes -r requirements.lock
-        pip install -c requirements.constraints -r requirements-test.txt
+        pip install --require-hashes -r requirements.lock -r requirements-test.lock
+        pip install --no-deps --no-build-isolation -e ./clients/certmate-sdk -e ./clients/certmate-cli
 
     - name: mypy ratchet
       run: python scripts/check_mypy_budget.py
@@ -537,8 +550,8 @@ jobs:
     - name: Install dependencies
       run: |
         python -m pip install --require-hashes -r requirements-build.lock
-        pip install -r requirements.txt
-        pip install -r requirements-test.txt
+        pip install --require-hashes -r requirements.lock -r requirements-test.lock
+        pip install --no-deps --no-build-isolation -e ./clients/certmate-sdk -e ./clients/certmate-cli
 
     - name: Ask every CA whether its directory still exists
       run: pytest tests/test_ca_endpoints_are_live.py -v --tb=short -m network
@@ -645,7 +658,7 @@ jobs:
     - name: Install dependencies
       run: |
         python -m pip install --require-hashes -r requirements-build.lock
-        pip install -r requirements.txt
+        pip install --require-hashes -r requirements.lock
 
     # The wiki has no CI of its own, so it is fetched here. A clone failure
     # must fail the job rather than skip it: a check that reports success on a
@@ -698,12 +711,23 @@ jobs:
         INTEROP_WORK: ${{ runner.temp }}/interop
       run: tests/interop/run.sh
 
+    # The same server with an ML-DSA-65 root (#1586): lego and acme.sh with their
+    # own keys, then RSA and ML-DSA-65 CSRs from lego and certbot (pq_csr).
+    - name: lego, acme.sh and certbot against an ML-DSA root
+      if: steps.scope.outputs.acme == 'true'
+      env:
+        INTEROP_WORK: ${{ runner.temp }}/interop-ml-dsa
+        ACME_CA_KEY_ALGORITHM: ml-dsa-65
+      run: tests/interop/run.sh lego acmesh pq_csr
+
     - name: Keep the results
       if: always() && steps.scope.outputs.acme == 'true'
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
       with:
         name: acme-interop
-        path: ${{ runner.temp }}/interop/results.txt
+        path: |
+          ${{ runner.temp }}/interop/results.txt
+          ${{ runner.temp }}/interop-ml-dsa/results.txt
         retention-days: 30
 
   # A red scheduled run is read by nobody: it notifies whoever last edited the
@@ -766,16 +790,13 @@ jobs:
     - name: Install dependencies
       run: |
         python -m pip install --require-hashes -r requirements-build.lock
-        pip install -r requirements.txt
-        pip install -r requirements-test.txt
-        # hvac lives in the optional Vault set, not the core one. Installed
-        # from that file rather than by name so it carries the same constraint
-        # as a real Vault deployment; a bare `pip install hvac` would make this
-        # job the one place the version floats (Copilot, #559).
-        pip install -r requirements-vault-storage.txt
-        # The Infisical SDK, for the one test file that runs the backend against it
-        # (a compiled core: 2.3.5 is the last release with an x86_64 Linux wheel).
-        pip install -r requirements-infisical-storage.txt
+        # requirements-storage-live.lock: the test requirements, hvac from the optional Vault
+        # set (read from that file, so it carries the same constraint as a real Vault deployment,
+        # #559) and the Infisical SDK (a compiled core: 2.3.5 is the last release with an x86_64
+        # Linux wheel, so this lock is resolved for x86_64 only). Hashed, in one install with the
+        # main lock, which constrains it.
+        pip install --require-hashes -r requirements.lock -r requirements-storage-live.lock
+        pip install --no-deps --no-build-isolation -e ./clients/certmate-sdk -e ./clients/certmate-cli
 
     # Started here rather than under `services:` because a service container
     # cannot be given a command, and the readiness wait below wants to be
@@ -907,8 +928,8 @@ jobs:
     - name: Install dependencies
       run: |
         python -m pip install --require-hashes -r requirements-build.lock
-        pip install -r requirements.txt
-        pip install -r requirements-test.txt
+        pip install --require-hashes -r requirements.lock -r requirements-test.lock
+        pip install --no-deps --no-build-isolation -e ./clients/certmate-sdk -e ./clients/certmate-cli
 
     - name: Start acme-dns and the postgres it needs
       run: |
