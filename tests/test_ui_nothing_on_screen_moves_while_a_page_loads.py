@@ -110,8 +110,9 @@ def _certificate(index, days):
 
 # Twelve, with some expiring: two-digit counts, the size most dashboards have.
 TWELVE = [_certificate(i, d) for i, d in enumerate([80, 45, 20, 5, 60, 30, 85, 12, 70, 3, 50, 40])]
-# The large counts that used to wrap the header before the server totals were
-# removed (#1580). They still have to fit in the table's filter chips.
+# A hundred and fifty, and fifteen hundred: the counts that wrapped the
+# navigation bar while the server totals were in it. They are in the list's
+# status filters now (#1580), where each chip has to hold its whole count.
 HUNDREDS = [_certificate(i, 40 + i % 50) for i in range(150)]
 THOUSANDS = [_certificate(i, 40 + i % 50) for i in range(1500)]
 
@@ -241,6 +242,13 @@ def test_large_list_counts_keep_the_navigation_on_one_line(load, width, certific
     total = str(len(certificates))
     assert page.locator('[data-status-count="all"]').inner_text() == total
     assert page.locator('#statsCards').count() == 0
+    # The whole count is inside its chip: none is cut or spills out.
+    spilled = page.evaluate("""() => [...document.querySelectorAll('[data-status-count]')]
+        .filter(c => { const chip = c.closest('[data-status-chip]').getBoundingClientRect();
+                       const n = c.getBoundingClientRect();
+                       return c.scrollWidth > c.clientWidth || n.left < chip.left || n.right > chip.right; })
+        .map(c => c.dataset.statusCount)""")
+    assert spilled == [], f'status filter counts that do not fit their chip at {width} px: {spilled}'
     nav = page.locator('body > nav').first.bounding_box()
     logo = page.locator('body > nav img').first.bounding_box()
     # One line: the bar is as tall as its logo row (64 px) plus its border.
@@ -275,6 +283,15 @@ def test_a_link_to_the_client_or_acme_view_never_shows_the_server_list(load, vie
     assert seen['serverListSeen'] is False
     # And the strip on screen before any answer is that view's own, not empty.
     assert len(seen['before_answers']) == 1, seen['before_answers']
+
+
+def test_the_server_view_shows_no_strip_in_the_bar_before_alpine_starts(load):
+    """The Server view has no counter strip in the bar (#1580), and the Client
+    and ACME strips are not x-cloak: until Alpine applies x-show, only the CSS
+    in index.html keeps them off the Server view. On a phone each would take a
+    line of its own, and the page would drop when Alpine hid them."""
+    seen = load('/', 390, _fake(TWELVE), before_answers=TOPBAR_COUNTERS, hold_alpine=True)
+    assert seen['before_answers'] == [], seen['before_answers']
 
 
 @pytest.mark.parametrize('path', ['/', '/#client', '/#acme'])

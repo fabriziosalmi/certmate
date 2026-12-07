@@ -171,9 +171,9 @@ def test_the_dashboard_tile_counts_a_new_short_lived_certificate_as_valid():
     del old_server['expiry_status']
 
     # Since #1511 (P25) the expiring chip is two, Overdue and Due.
-    assert str(_stats([fresh])['chips']['due']) == '0'
-    assert str(_stats([fresh])['chips']['overdue']) == '0'
-    assert str(_stats([fresh, due])['chips']['due']) == '1'
+    assert str(_stats([fresh])['due']) == '0'
+    assert str(_stats([fresh])['overdue']) == '0'
+    assert str(_stats([fresh, due])['due']) == '1'
     # An answer from a server before 2.62 keeps the 30 and 7 days it had:
     # 6 days left is overdue there.
-    assert str(_stats([old_server])['chips']['overdue']) == '1'
+    assert str(_stats([old_server])['overdue']) == '1'

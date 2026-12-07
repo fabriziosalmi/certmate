@@ -15,7 +15,11 @@
 <style>
     html[data-cert-view="client"] #serverCertificatesView,
     html[data-cert-view="acme"] #serverCertificatesView { display: none; }
-    /* Reserve the active view's header height before Alpine starts. */
+    /* The Client and ACME counter strips in the topbar. They were x-cloak, so
+       none was on screen until Alpine started: on a phone, where a strip has a
+       line of its own, the bar then grew by that line and the page under it
+       dropped 53 px. Now the strip for the view in the URL is there from the
+       first paint, and the other is not. The Server view has none (#1580). */
     html[data-cert-view="server"] #clientStatsCards, html[data-cert-view="server"] #acmeStatsCards,
     html[data-cert-view="client"] #acmeStatsCards,
     html[data-cert-view="acme"] #clientStatsCards { display: none; }

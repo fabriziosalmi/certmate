@@ -1,5 +1,39 @@
-{# The dashboard's view controls and Client and ACME counts live in the global
-   topbar (#359). The Server list shows its counts in the status filters (#1580). #}
+{# The dashboard's own controls, living in the global topbar (#359).
+
+   These used to be a band at the top of the page content: the view toggle on
+   the left, the certificate counters on the right, and an empty row between
+   them and the table. Moving them into the topbar frees that whole row on the
+   one page where vertical space is worth the most.
+
+   The topbar is shared by every page, so this renders only on `/`: the toggle
+   and the counters are about certificates, and there is nothing for them to
+   toggle anywhere else.
+
+   `x-data` makes this an Alpine root, and the state it reads is the `certs`
+   store registered at the top of this file, because the control that writes
+   the view and the panels that read it are in two different templates and
+   cannot share an `x-data` scope. The registration ships with the only markup
+   that reads it, so a page cannot end up with one half and not the other.
+
+   The Server view has no strip here: its counts are the list's status filters
+   in index.html, where updateStats() writes them, and a strip repeated them
+   (#1580). `#totalCount`/`#activeCount`/`#revokedCount` are where
+   `ccLoadStatistics()` writes, and the command palette clicks
+   `#certViewServerBtn` / `#certViewClientBtn` to change view.
+
+   From `xl` (1280px) the cluster sits in the bar, between the 64px logo and
+   the 443px icon rail, and gets what is left: 698px at 1280, 709px from about
+   1296 up (the `max-w-7xl` container stops growing there), 674 to 685px inside
+   its padding. In it: the 367px toggle, a 12px gap, and on the Client and ACME
+   views a counter strip of three segments (the Server strip, which had three
+   too, measured 245px with two-digit counts and 280px with three, 2026-11-16).
+
+   It must never wrap there. It did, from the ACME button (#1423) on: a wrap
+   makes the bar 108px tall instead of 65, and since a strip's width follows
+   the counts, the bar changed height while the dashboard loaded, when the
+   placeholder became numbers. So the cluster is `xl:flex-nowrap`, and when
+   four-digit counts do not fit a strip's labels shorten with an ellipsis
+   (`truncate`); the numbers and the bar's height do not change. #}
 <script nonce="{{ csp_nonce }}">
 // The dashboard's Server/Client view, as a global Alpine store.
 //
@@ -99,8 +133,17 @@ document.addEventListener('alpine:init', function () {
             <i class="fas fa-plus" aria-hidden="true"></i>New
         </button>
     </div>
-    <!-- The active Client or ACME count strip reserves its space from the
-         first paint. On phones the segments share a full-width row. -->
+    <!-- The Client and ACME counter strips. The one for the view in the URL
+         has its space from the first paint (the CSS in index.html).
+
+         On a phone a strip cannot share a line with the toggle at any
+         sensible size, so it takes the full width and its segments share that
+         width equally: a summary bar across the row rather than a short chip
+         with dead space beside it.
+
+         A zero is muted on every strip (P65): the client and ACME counters
+         were red and green at zero while the server ones were muted. A dash
+         until loaded is muted too. -->
     <div x-show="$store.certs.view === 'client'" id="clientStatsCards"
          class="flex w-full items-stretch rounded-xl border border-border bg-surface divide-x divide-border overflow-hidden [&>div]:flex-1 [&>div]:justify-center sm:w-auto sm:[&>div]:flex-none sm:[&>div]:justify-start xl:min-w-0 xl:[&>div]:flex-initial xl:[&>div]:min-w-0 [&>div>span:last-child]:truncate"
          aria-label="Client certificate counts">
@@ -108,8 +151,10 @@ document.addEventListener('alpine:init', function () {
         <div class="flex items-baseline gap-1.5 px-2.5 py-3"><span class="text-lg font-bold leading-none tabular-nums text-muted" id="activeCount">&ndash;</span><span class="text-[10px] font-medium text-muted uppercase tracking-wider">Active</span></div>
         <div class="flex items-baseline gap-1.5 px-2.5 py-3"><span class="text-lg font-bold leading-none tabular-nums text-muted" id="revokedCount">&ndash;</span><span class="text-[10px] font-medium text-muted uppercase tracking-wider">Revoked</span></div>
     </div>
-    <!-- Filled from the store by acmeCertificates(). Expired certificates
-         show their status in the table. -->
+    <!-- Filled from the store by acmeCertificates(). Three, like the Client
+         strip: a fourth (Expired) did not fit beside the toggle at 1440 px and
+         wrapped the strip onto a second line. Expired certificates keep their
+         badge in the table. -->
     <div x-show="$store.certs.view === 'acme'" id="acmeStatsCards"
          class="flex w-full items-stretch rounded-xl border border-border bg-surface divide-x divide-border overflow-hidden [&>div]:flex-1 [&>div]:justify-center sm:w-auto sm:[&>div]:flex-none sm:[&>div]:justify-start xl:min-w-0 xl:[&>div]:flex-initial xl:[&>div]:min-w-0 [&>div>span:last-child]:truncate"
          aria-label="ACME certificate counts">

@@ -79,3 +79,60 @@ def test_the_row_and_the_detail_panel_read_the_same_field():
     assert DASHBOARD.count('lostItsKey(cert)') >= 4
     assert "var keylessRow = lostItsKey(cert);" in DASHBOARD
     assert "var keylessDetail = lostItsKey(cert);" in DASHBOARD
+
+
+# The status filters count All, Valid, Overdue, Due and Expired, so with a
+# keyless certificate they no longer add up to All. What says why is the banner
+# above the list, which renderKeylessBanner draws: the dashboard's only place
+# for the "No key" count since the header tiles went (#1580).
+CERTMATE_JS = (REPO / 'static' / 'js' / 'certmate.js').read_text(encoding='utf-8')
+
+
+def _banner(certificates, role='operator'):
+    node = shutil.which('node')
+    if not node:
+        pytest.skip('node is not available')
+    escape = re.search(r'CM\.escapeHtml = (function\(str\) \{.*?\n    \});\n', CERTMATE_JS, re.S)
+    assert escape, 'CertMate.escapeHtml not found in certmate.js'
+    script = (
+        "var banner = {innerHTML: 'stale', classes: {hidden: true},\n"
+        "    classList: {add: function (c) { banner.classes[c] = true; },\n"
+        "                remove: function (c) { delete banner.classes[c]; }}};\n"
+        "var document = {getElementById: function (id) { return id === 'keylessBanner' ? banner : null; }};\n"
+        "var escapeHtml = " + escape.group(1) + ";\n"
+        "var ROLE_LEVELS = { viewer: 0, operator: 1, admin: 2 };\n"
+        "var currentRole = " + json.dumps(role) + ";\n"
+        + _function('roleAtLeast') + _function('renderKeylessBanner')
+        + "renderKeylessBanner(" + json.dumps(certificates) + ");\n"
+        "console.log(JSON.stringify({hidden: !!banner.classes.hidden, html: banner.innerHTML}));"
+    )
+    result = subprocess.run([node, '-e', script], capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stderr
+    return json.loads(result.stdout)
+
+
+def test_the_banner_names_the_keyless_certificate():
+    out = _banner([_cert('ok.example.com'), _cert('lost.example.com', keyless=True)])
+    assert out['hidden'] is False
+    assert '1 certificate has no private key' in out['html']
+    assert 'lost.example.com' in out['html'] and 'ok.example.com' not in out['html']
+    assert 'reissueKeylessBtn' in out['html']
+
+
+def test_the_banner_counts_more_than_five_and_names_five():
+    lost = [_cert(f'lost{i}.example.com', keyless=True) for i in range(7)]
+    out = _banner(lost)
+    assert '7 certificates have no private key' in out['html']
+    assert 'lost4.example.com' in out['html'] and 'lost5.example.com' not in out['html']
+    assert 'and 2 more' in out['html']
+
+
+def test_without_keyless_certificates_the_banner_is_hidden_and_empty():
+    out = _banner([_cert('ok.example.com')])
+    assert out == {'hidden': True, 'html': ''}, out
+
+
+def test_the_banner_escapes_the_name_and_offers_a_viewer_no_button():
+    out = _banner([_cert('<b>x</b>.example.com', keyless=True)], role='viewer')
+    assert '&lt;b&gt;x&lt;/b&gt;.example.com' in out['html'] and '<b>x</b>' not in out['html']
+    assert 'reissueKeylessBtn' not in out['html'] and 'An operator can reissue them.' in out['html']
