@@ -3,6 +3,7 @@ Settings management module for CertMate
 Handles loading/saving settings, migrations, and configuration management
 """
 
+import contextlib
 import copy
 import hashlib
 import os
@@ -1207,6 +1208,13 @@ class SettingsManager:
         # RLock so internal calls (atomic_update -> load -> save, or
         # load -> save during migration) do not deadlock on the same thread.
         self._lock = threading.RLock()
+        # Work a holder of `_lock` hands to `_after_unlock`, kept per thread
+        # and run when that thread's outermost hold ends. See `_locked`.
+        self._hold = threading.local()
+        # Pre-save backups no longer queue on `_lock`, so they queue on this:
+        # two built at once would each hold a copy of the audit chain in
+        # memory and race on retention.
+        self._backup_lock = threading.Lock()
         # Optional callable that hashes a legacy api_bearer_token at save time.
         # Wired by the factory after AuthManager is constructed.
         self._token_hasher = None
@@ -1214,6 +1222,36 @@ class SettingsManager:
         # a file that cannot be used stops the process here, before any setting
         # is served.
         self._managed = self._read_managed_configuration()
+
+    @contextlib.contextmanager
+    def _locked(self):
+        """Hold the settings lock; when this thread's outermost hold ends, run what was deferred.
+
+        `_lock` is re-entrant and `update`/`atomic_update` hold it around
+        `save_settings`, so `save_settings` cannot release it itself: the
+        work it wants done unlocked is handed to `_after_unlock` and runs
+        here, after the release, before the outermost caller returns.
+        """
+        outermost = not getattr(self._hold, 'depth', 0)
+        deferred = []
+        try:
+            with self._lock:
+                if outermost:
+                    self._hold.deferred = deferred
+                self._hold.depth = getattr(self._hold, 'depth', 0) + 1
+                try:
+                    yield
+                finally:
+                    self._hold.depth -= 1
+        finally:
+            if outermost:
+                self._hold.deferred = None
+                for job in deferred:
+                    job()
+
+    def _after_unlock(self, job):
+        """Run *job* once this thread no longer holds the settings lock. Call it inside `_locked`."""
+        self._hold.deferred.append(job)
 
     @staticmethod
     def _read_managed_configuration():
@@ -1301,7 +1339,7 @@ class SettingsManager:
         persisted atomically. Returns the bool from save_settings so
         callers can react to validation failures.
         """
-        with self._lock:
+        with self._locked():
             # From disk, never from the request cache — see load_settings.
             settings = self.load_settings(use_cache=False)
             mutator(settings)
@@ -1326,7 +1364,7 @@ class SettingsManager:
         fields have been stripped — from clobbering the previously-saved
         credential for the same backend or CA provider.
         """
-        with self._lock:
+        with self._locked():
             # From disk, never from the request cache — see load_settings.
             # `protected_keys` below restores users/api_keys from `existing`,
             # so a cached `existing` made the protection restore a stale copy:
@@ -1512,7 +1550,7 @@ class SettingsManager:
             import copy as _copy
             return _copy.deepcopy(cached)
 
-        with self._lock:
+        with self._locked():
             default_settings = {
                 # The shape a fresh install writes (#669). Present here as well
                 # as in the stamping below because a fresh install never
@@ -1953,6 +1991,34 @@ class SettingsManager:
                 # request long.
                 return default_settings
 
+    def _pre_save_backup(self, settings, backup_reason):
+        """The backup `save_settings` takes, built outside the settings lock. Never raises."""
+        try:
+            with self._backup_lock:
+                # An automatic backup is complete — and therefore able
+                # to restore this instance — only when a passphrase is
+                # configured to encrypt it (#655).
+                #
+                # `include_secrets` and encryption are independent in
+                # create_unified_backup: complete WITHOUT a passphrase
+                # writes a plaintext credential dump to disk on every
+                # settings save. Masked WITH one is merely a wasted
+                # opportunity. So the two are tied together here, and
+                # this path never produces the dangerous combination.
+                # A manual backup can still opt into plaintext; that is
+                # a deliberate, audit-logged operator choice.
+                can_encrypt = bool(_backup_passphrase())
+                result = self.file_ops.create_unified_backup(
+                    settings, backup_reason, include_secrets=can_encrypt)
+            if not result:
+                logger.warning("Pre-save backup failed (disk full or permission error?). "
+                               "The save went ahead, but no restore point was created.")
+            elif not can_encrypt:
+                self._warn_no_restore_point_once()
+        except Exception as backup_err:
+            logger.warning("Pre-save backup raised an exception: %s. "
+                           "The save went ahead.", backup_err)
+
     def save_settings(self, settings, backup_reason="auto_save"):
         """Save settings to file with validation and automatic backup.
 
@@ -1960,7 +2026,7 @@ class SettingsManager:
         from a single caller must use atomic_update() to be race-free across
         threads — wrapping save_settings alone is not enough.
         """
-        with self._lock:
+        with self._locked():
             try:
                 # What the environment supplies at load is not saved, and not
                 # backed up either (#1397): the document the file holds is read
@@ -1987,37 +2053,22 @@ class SettingsManager:
                 if self._managed:
                     on_disk = self._managed.normalise_baseline(on_disk)
 
-                # Create backup before saving (if settings file exists).
+                # Take a backup with this save (if settings file exists).
                 # A failed backup is logged as a warning but does not block the save —
                 # the caller's changes should not be lost just because disk is temporarily full.
                 # backup_reason=None disables backup (high-frequency writes like
                 # API key last_used_at updates).
+                #
+                # What goes into it is fixed here, under the lock; the archive
+                # is built once the lock is released, before the outermost
+                # caller returns. It used to be built here: the zip carries the
+                # audit chain, which grows with every download, so on a busy
+                # instance it took a minute, and every read and write of the
+                # settings — a download's last_used_at write among them —
+                # waited for it.
                 if backup_reason is not None and self.settings_file.exists():
-                    try:
-                        # An automatic backup is complete — and therefore able
-                        # to restore this instance — only when a passphrase is
-                        # configured to encrypt it (#655).
-                        #
-                        # `include_secrets` and encryption are independent in
-                        # create_unified_backup: complete WITHOUT a passphrase
-                        # writes a plaintext credential dump to disk on every
-                        # settings save. Masked WITH one is merely a wasted
-                        # opportunity. So the two are tied together here, and
-                        # this path never produces the dangerous combination.
-                        # A manual backup can still opt into plaintext; that is
-                        # a deliberate, audit-logged operator choice.
-                        can_encrypt = bool(_backup_passphrase())
-                        result = self.file_ops.create_unified_backup(
-                            _put_back_environment_overlay(settings, on_disk, self._managed_paths()), backup_reason,
-                            include_secrets=can_encrypt)
-                        if not result:
-                            logger.warning("Pre-save backup failed (disk full or permission error?). "
-                                           "Proceeding with save, but no restore point was created.")
-                        elif not can_encrypt:
-                            self._warn_no_restore_point_once()
-                    except Exception as backup_err:
-                        logger.warning("Pre-save backup raised an exception: %s. "
-                                       "Proceeding with save.", backup_err)
+                    snapshot = _put_back_environment_overlay(settings, on_disk, self._managed_paths())
+                    self._after_unlock(lambda: self._pre_save_backup(snapshot, backup_reason))
 
                 # Validate settings structure
                 if not isinstance(settings, dict):
