@@ -4,6 +4,10 @@ One file per release, in [docs/releases/](docs/releases/). This page is
 generated from them by `scripts/build_release_index.py`; edit the release file,
 not this list.
 
+## v2.62.0 (the crypto report names each certificate whose chain has a P-256 CA key, which Chrome blocks from 2027-03-15)
+
+[Read the notes](docs/releases/v2.62.0.md)
+
 ## v2.61.1 (the image ships filelock 4.3.2, which fixes the 30 advisories published against 4.2.4)
 
 [Read the notes](docs/releases/v2.61.1.md)
