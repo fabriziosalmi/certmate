@@ -111,11 +111,18 @@ def _banner(certificates, role='operator'):
     return json.loads(result.stdout)
 
 
+def _named(html):
+    """The names the banner lists, in order, without its "and N more" tail."""
+    listed = re.search(r'</strong> \((.*?)\), as a share-safe', html)
+    assert listed, html
+    return re.sub(r' and \d+ more$', '', listed.group(1)).split(', ')
+
+
 def test_the_banner_names_the_keyless_certificate():
     out = _banner([_cert('ok.example.com'), _cert('lost.example.com', keyless=True)])
     assert out['hidden'] is False
     assert '1 certificate has no private key' in out['html']
-    assert 'lost.example.com' in out['html'] and 'ok.example.com' not in out['html']
+    assert _named(out['html']) == ['lost.example.com']
     assert 'reissueKeylessBtn' in out['html']
 
 
@@ -123,7 +130,7 @@ def test_the_banner_counts_more_than_five_and_names_five():
     lost = [_cert(f'lost{i}.example.com', keyless=True) for i in range(7)]
     out = _banner(lost)
     assert '7 certificates have no private key' in out['html']
-    assert 'lost4.example.com' in out['html'] and 'lost5.example.com' not in out['html']
+    assert _named(out['html']) == [f'lost{i}.example.com' for i in range(5)]
     assert 'and 2 more' in out['html']
 
 
@@ -134,5 +141,5 @@ def test_without_keyless_certificates_the_banner_is_hidden_and_empty():
 
 def test_the_banner_escapes_the_name_and_offers_a_viewer_no_button():
     out = _banner([_cert('<b>x</b>.example.com', keyless=True)], role='viewer')
-    assert '&lt;b&gt;x&lt;/b&gt;.example.com' in out['html'] and '<b>x</b>' not in out['html']
+    assert _named(out['html']) == ['&lt;b&gt;x&lt;/b&gt;.example.com'] and '<b>x</b>' not in out['html']
     assert 'reissueKeylessBtn' not in out['html'] and 'An operator can reissue them.' in out['html']
