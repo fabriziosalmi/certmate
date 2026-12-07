@@ -7,9 +7,12 @@ route read `request.json`, which raises for a request with no JSON content
 type, and the route's `except` made a server error of it. The same call with
 `{}` ran the hook.
 
-A body that is JSON but not an object (a list, a string, a number) was a 500
-for the same reason one step later, at `data.get`. It is the caller's mistake,
-so it is a 400, and the hook does not run.
+No body is the same as `{}`. A body, when there is one, must be a JSON object
+sent as application/json; anything else is the caller's mistake, so it is a 400
+and the hook does not run. That covers `[]`, `""`, `0`, `false` and `null`,
+which ran the hook for test.example.com, and a form body or malformed JSON, which
+a reader that took them for no body would also run for test.example.com: a
+domain the caller did not ask for.
 
 The real application, through the real routes.
 """
@@ -77,19 +80,32 @@ def test_no_body_and_an_empty_object_are_the_same_call(client, hook):
             == {k: v for k, v in with_empty.get_json().items() if k not in volatile})
 
 
-def test_a_body_that_is_not_json_is_no_body(client, hook):
-    """`curl -d` sends a form content type unless told otherwise."""
-    ran = client.post(f'/api/deploy/test/{hook}', data='domain=www.example.com',
-                      content_type='application/x-www-form-urlencoded')
+def test_an_empty_body_sent_as_json_is_no_body(client, hook):
+    ran = client.post(f'/api/deploy/test/{hook}', data='', content_type='application/json')
     assert ran.status_code == 200, ran.get_json()
     assert ran.get_json()['domain'] == 'test.example.com'
+
+
+@pytest.mark.parametrize('data, content_type', [
+    ('domain=www.example.com', 'application/x-www-form-urlencoded'),
+    ('{"domain": "www.example.com"}', 'application/x-www-form-urlencoded'),
+    ('{"domain": "www.example.com"}', 'text/plain'),
+    ('{"domain": "www.example.com",}', 'application/json'),
+], ids=['form', 'json-object-as-form', 'json-object-as-text', 'malformed-json'])
+def test_a_body_the_route_cannot_read_is_a_400_and_runs_nothing(client, hook, data, content_type):
+    """`curl -d` sends a form content type unless told otherwise. A body that is
+    there is not "no body": read as one, it ran the hook for test.example.com."""
+    answer = client.post(f'/api/deploy/test/{hook}', data=data, content_type=content_type)
+    assert answer.status_code == 400, answer.get_json()
+    assert 'JSON object' in answer.get_json()['error']
+    assert _tests_recorded(client) == [], 'the hook ran for a body the route refused'
 
 
 def test_the_domain_in_the_body_is_still_the_domain_the_hook_runs_for(client, hook):
     ran = client.post(f'/api/deploy/test/{hook}', json={'domain': 'www.example.com'})
     assert ran.status_code == 200, ran.get_json()
     assert ran.get_json()['domain'] == 'www.example.com'
-    assert 'www.example.com' in ran.get_json()['stdout']
+    assert ran.get_json()['stdout'].strip() == 'www.example.com'
 
 
 def test_a_hook_test_with_no_body_is_recorded_like_any_other(client, hook):
@@ -105,10 +121,13 @@ def test_a_hook_that_is_not_in_settings_is_a_404_without_a_body_too(client):
     assert answer.get_json()['reason'] == 'hook_missing_from_config'
 
 
-@pytest.mark.parametrize('body', [['www.example.com'], 'www.example.com', 7],
-                         ids=['list', 'string', 'number'])
-def test_a_json_body_that_is_not_an_object_is_a_400_and_runs_nothing(client, hook, body):
-    answer = client.post(f'/api/deploy/test/{hook}', json=body)
+@pytest.mark.parametrize('raw', ['["www.example.com"]', '"www.example.com"', '7',
+                                 '[]', '""', '0', 'false', 'null'],
+                         ids=['list', 'string', 'number', 'empty-list', 'empty-string',
+                              'zero', 'false', 'null'])
+def test_a_json_body_that_is_not_an_object_is_a_400_and_runs_nothing(client, hook, raw):
+    """The empty ones were read as no body and ran the hook for test.example.com."""
+    answer = client.post(f'/api/deploy/test/{hook}', data=raw, content_type='application/json')
     assert answer.status_code == 400, answer.get_json()
     assert 'JSON object' in answer.get_json()['error']
     assert _tests_recorded(client) == [], 'the hook ran for a body the route refused'

@@ -2984,10 +2984,14 @@ Runs the hook without a real certificate change, so a broken hook is found
 before a renewal depends on it.
 
 The body is optional. `{"domain": "www.example.com"}` sets the domain the hook is
-run for; without a body, or without `domain`, it is `test.example.com`. A JSON body
-that is not an object is a **400**, and the hook does not run. Both since API
-contract **2.80**: before it, a request with no JSON body and a body that was not
-an object answered **500**.
+run for; with no body, or a body without `domain`, it is `test.example.com`. A
+body, when there is one, must be a JSON object sent as `application/json`.
+Anything else is a **400**, and the hook does not run: a form body, malformed JSON,
+a JSON object sent with another content type, or a JSON value that is not an
+object, `[]`, `""`, `0`, `false` and `null` included. Both since API contract
+**2.86**: before it, a request with no body answered **500**; `[]`, `""`, `0`,
+`false` and `null` answered **200** and ran the hook for `test.example.com`; and
+the other bodies answered **500**.
 
 Answers **200** for a hook that ran, whether it passed or not: the body is the run
 record, with `success`, `exit_code`, `stdout`, `stderr` and `error` (null on a pass).

@@ -428,10 +428,13 @@ def _run_deploy_hook_test(deploy_manager, audit_logger, hook_id):
     # The body is optional: the hook id is in the path and `domain` has a
     # default. Previously this read `request.json`, which raises for a request
     # with no JSON content type, so the documented call with no body answered
-    # 500 (#1582).
-    data = request.get_json(silent=True) or {}
+    # 500 (#1582). No body is the same as {}. A body, when there is one, must be
+    # a JSON object sent as application/json: anything else is a 400 and the hook
+    # does not run, so a body the route cannot read never runs the hook for a
+    # domain the caller did not ask for.
+    data = request.get_json(silent=True) if request.get_data() else {}
     if not isinstance(data, dict):
-        return jsonify({'error': 'Request body must be a JSON object'}), 400
+        return jsonify({'error': 'Request body must be a JSON object sent as application/json'}), 400
     domain = data.get('domain', 'test.example.com')
     result = deploy_manager.test_hook(hook_id, domain=domain)
     if audit_logger:
