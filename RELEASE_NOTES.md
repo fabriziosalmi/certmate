@@ -4,6 +4,10 @@ One file per release, in [docs/releases/](docs/releases/). This page is
 generated from them by `scripts/build_release_index.py`; edit the release file,
 not this list.
 
+## v2.63.0 (the crypto report leaves private CAs and superseded certificates out of Chrome's P-256 CA count)
+
+[Read the notes](docs/releases/v2.63.0.md)
+
 ## v2.62.0 (the crypto report names each certificate whose chain has a P-256 CA key, which Chrome blocks from 2027-03-15)
 
 [Read the notes](docs/releases/v2.62.0.md)
