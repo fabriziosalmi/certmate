@@ -2599,7 +2599,11 @@ the inventory stores, described in
   answer said so — see [Revocation](discovery-inventory.md#revocation);
 - since API contract **2.83**, each `chain` entry carries its `key`
   (`type`, `size`, `curve`), and the image reads the served chain, where it
-  answered the leaf alone with `chain_available: false`.
+  answered the leaf alone with `chain_available: false`;
+- since API contract **2.88**, a key CertMate cannot read, such as SLH-DSA or
+  an EC key on the SM2 curve, is described as `type` `Unknown`, with `size` and
+  `curve` `null`, in `certificate` and in `chain`. Before, one such certificate,
+  the served one or any other in the served chain, made the call answer **500**.
 
 This is how another tool asks CertMate what is being served rather than
 implementing TLS again. It is rate-limited as its own category, because each

@@ -58,10 +58,21 @@ class HeldCertificatesInInventory:
         return True
 
     def record_all(self):
-        """Record every held certificate; how many were recorded."""
+        """Record every held certificate; how many were recorded.
+
+        One directory at a time: a certificate that cannot be recorded costs that
+        certificate alone. The first error ended the whole sync, so the
+        certificates after it were never counted (#1625)."""
         held = self.certificates.held_certificate_sources()
-        return sum(1 for directory in iter_cert_domain_dirs(self.certificates.cert_dir)
-                   if self._record(directory, held))
+        recorded = 0
+        for directory in iter_cert_domain_dirs(self.certificates.cert_dir):
+            try:
+                if self._record(directory, held):
+                    recorded += 1
+            except (OSError, ValueError, sqlite3.Error) as error:
+                logger.warning("Inventory: could not record the certificate of %s: %s",
+                               directory.name, error)
+        return recorded
 
     def record(self, name):
         """Record the certificate served for *name*; whether there was one."""
