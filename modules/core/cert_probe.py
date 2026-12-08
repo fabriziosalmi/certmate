@@ -53,7 +53,7 @@ import urllib.request
 import warnings
 
 from cryptography import x509
-from cryptography.exceptions import InvalidSignature
+from cryptography.exceptions import InvalidSignature, UnsupportedAlgorithm
 from cryptography.utils import CryptographyDeprecationWarning
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import (
@@ -394,8 +394,18 @@ _ML_DSA_PUBLIC_KEYS = (
 
 
 def _public_key_info(cert):
-    """Describe the certificate's public key: {type, size, curve}."""
-    pub = cert.public_key()
+    """Describe the certificate's public key: {type, size, curve}.
+
+    A key cryptography cannot read (SLH-DSA, an EC key on a curve it does not know
+    such as SM2) is ``Unknown``, as a key it reads but does not name already is.
+    Reading one raised UnsupportedAlgorithm, which is not a ValueError and which no
+    caller caught: one such certificate in the certificates directory ended the
+    inventory's startup sync, and one in a served chain made POST /api/probe
+    answer 500 (#1625)."""
+    try:
+        pub = cert.public_key()
+    except UnsupportedAlgorithm:
+        return {'type': 'Unknown', 'size': None, 'curve': None}
     if isinstance(pub, rsa.RSAPublicKey):
         return {'type': 'RSA', 'size': pub.key_size, 'curve': None}
     if isinstance(pub, ec.EllipticCurvePublicKey):

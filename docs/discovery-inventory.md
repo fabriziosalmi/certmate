@@ -46,7 +46,10 @@ certificate served on many hosts is a single record with many endpoints.
 
 The certificates CertMate holds are recorded too, read from disk: at startup,
 and when one is created or renewed (API contract 2.68). A renewal supersedes
-the record of the certificate it replaced. A discovery sweep records where each certificate it finds came from by its fingerprint, not
+the record of the certificate it replaced. At startup a certificate that cannot
+be recorded is skipped with a warning naming its directory, and the rest are
+still recorded; before API contract 2.88 the first such certificate ended the
+startup pass. A discovery sweep records where each certificate it finds came from by its fingerprint, not
 by the host it was found at: `source=issued` for a certificate CertMate holds
 and obtained (the one it serves, or an earlier generation of its certbot
 lineage), `imported` for one it holds and was given (an external certificate,
@@ -147,7 +150,7 @@ A record carries:
 | `fingerprint` | SHA-256, the primary key |
 | `subject_cn`, `subject`, `issuer_cn`, `issuer` | identity |
 | `serial`, `not_before`, `not_after` | validity |
-| `key` | `{type, size, curve}` |
+| `key` | `{type, size, curve}`; `type` is `Unknown` for a key CertMate does not name, and since API contract **2.88** for a key it cannot read, such as SLH-DSA or an EC key on the SM2 curve |
 | `signature_algorithm` | |
 | `san_dns` | DNS SANs |
 | `source` | `issued` \| `imported` \| `probed` \| `ct-log`, decided by the fingerprint (see [How it fits together](#how-it-fits-together)) |
