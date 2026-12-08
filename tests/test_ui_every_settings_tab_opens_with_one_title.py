@@ -8,7 +8,7 @@ General, DNS and Storage the sections were 16px/600, 14px/500 and 18px/500.
 """
 import pytest
 
-from tests.conftest import _REQUIRE_BROWSER, BASE_URL
+from tests.conftest import _REQUIRE_BROWSER, BASE_URL, FIELD_ROOM_JS
 
 if _REQUIRE_BROWSER:
     import importlib.util
@@ -105,7 +105,7 @@ PLACEHOLDERS = """(id) => {
             const st = getComputedStyle(f);
             ctx.font = `${st.fontStyle} ${st.fontWeight} ${st.fontSize} ${st.fontFamily}`;
             const text = ctx.measureText(f.placeholder).width;
-            const room = f.clientWidth - parseFloat(st.paddingLeft) - parseFloat(st.paddingRight);
+            const room = """ + FIELD_ROOM_JS + """(f, st);
             return [f.id, Math.ceil(text), Math.floor(room)];
         }).filter(([, text, room]) => text > room);
 }"""
@@ -214,7 +214,7 @@ TEXT_FIELDS = """(id) => {
     for (const f of document.getElementById('settings-panel-' + id).querySelectorAll(sel)) {
         if (!f.checkVisibility() || !f.id) continue;
         const st = getComputedStyle(f);
-        const room = f.clientWidth - parseFloat(st.paddingLeft) - parseFloat(st.paddingRight);
+        const room = """ + FIELD_ROOM_JS + """(f, st);
         ctx.font = `${st.fontStyle} ${st.fontWeight} ${st.fontSize} ${st.fontFamily}`;
         const cut = !!f.placeholder && ctx.measureText(f.placeholder).width > room + 0.5;
         out[f.id] = [Math.round(room * 100) / 100, cut];

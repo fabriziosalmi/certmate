@@ -16,7 +16,7 @@ annotated-types==0.8.0
 anyio==4.15.1
 apscheduler==3.11.3
 attrs==26.1.0
-authlib==1.9.5
+authlib==1.9.6
 azure-common==1.1.28
 azure-core==1.41.0
 azure-identity==1.27.0
@@ -25,8 +25,8 @@ azure-mgmt-dns==9.0.0
 bcrypt==5.0.0
 beautifulsoup4==4.15.0
 blinker==1.9.0
-boto3==1.43.126
-botocore==1.43.127
+boto3==1.44.13
+botocore==1.44.20
 certbot==5.8.0
 certbot-dns-arvancloud==0.1.0
 certbot-dns-cloudflare==5.8.0
@@ -71,7 +71,7 @@ google-auth-httplib2==0.4.3
 google-cloud-core==2.8.0
 google-cloud-dns==0.37.2
 googleapis-common-protos==1.75.5
-gunicorn==26.2.0
+gunicorn==27.0.1
 h11==0.16.0
 hcloud==2.25.1
 httpcore==1.0.9
@@ -112,7 +112,7 @@ pyrfc3339==2.1.0
 python-dateutil==2.9.0.post0
 python-digitalocean==1.17.0
 python-dotenv==1.2.4
-pyyaml==6.0.3
+pyyaml==6.0.4
 referencing==0.37.0
 requests==2.34.2
 requests-file==3.0.1

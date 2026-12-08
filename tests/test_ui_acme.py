@@ -11,7 +11,7 @@ import os
 
 import pytest
 
-from tests.conftest import _REQUIRE_BROWSER
+from tests.conftest import _REQUIRE_BROWSER, FIELD_ROOM_JS
 
 if _REQUIRE_BROWSER:
     import importlib.util
@@ -144,7 +144,7 @@ def test_the_acme_filter_shows_its_whole_placeholder(browser_page):
         const style = getComputedStyle(el);
         const ctx = document.createElement('canvas').getContext('2d');
         ctx.font = style.font;
-        const room = el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+        const room = """ + FIELD_ROOM_JS + """(el, style);
         return [room, ctx.measureText(el.placeholder).width];
     }""")
     assert needed <= room, f'placeholder needs {needed}px, the field has {room}px'
