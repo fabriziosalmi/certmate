@@ -414,6 +414,15 @@ contract **2.40**; before it, `needs_renewal` was `days_left <= threshold`, whic
 could say "due" a night, or for a 45-day certificate two weeks, before the
 sweep renewed.
 
+The lifetime is `notBefore` through `notAfter`, both included, as RFC 5280
+counts it. A Let's Encrypt 90-day certificate, whose `notAfter` is one second
+short of 90 days after its `notBefore`, lives 90 days, so a threshold of 45
+renews it 45 days before expiry. Since API contract **2.93**; before it the last
+second was not counted: for such a certificate 45 days was more than half the
+lifetime, a threshold of 45 fell to the lifetime rule, 30 days less one second
+before expiry, and every renewal by the lifetime rule came a second late
+(#1577).
+
 `expiry_status` says how urgent the certificate is, by the same rule: `warning`
 from `renews_at` on (for an external certificate, from the margin the rule
 would give it), `critical` once the renewal is overdue (a sixth of the lifetime

@@ -101,7 +101,10 @@ def test_the_instant_shown_is_the_instant_decided_on():
     instant, _ = policy.renews_at(not_before, not_after, 30)
     assert instant.microsecond == 0
     assert policy.parse_instant(policy.stamp(instant)) == instant
-    assert instant >= not_after - 15 * DAY
+    # Never before the margin the rule decided (a third of the lifetime, counted with its last
+    # second since #1577), and less than a second after it.
+    decided = not_after - timedelta(seconds=policy.margin(policy.lifetime_seconds(not_before, not_after), 30)[0])
+    assert decided <= instant < decided + timedelta(seconds=1)
 
 
 def test_the_minimum_age_is_a_week_or_a_third_of_the_lifetime():
