@@ -940,6 +940,9 @@ def validate_settings_post(payload, current=None):
     # renews) — the worst possible failure for a cert manager. Only a
     # genuinely changed value reaches here (no-op echoes were dropped above).
     if 'renewal_threshold_days' in filtered:
+        # A boolean is an int to Python: `true` was saved as a threshold of one day (#1577).
+        if isinstance(filtered['renewal_threshold_days'], bool):
+            raise ValueError("renewal_threshold_days must be an integer between 1 and 365")
         try:
             coerced = int(filtered['renewal_threshold_days'])
         except (TypeError, ValueError):

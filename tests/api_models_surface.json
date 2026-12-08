@@ -1,5 +1,5 @@
 {
- "contract_version": "2.93",
+ "contract_version": "2.94",
  "models": {
   "ACMEDNSConfig": {
    "properties": {
@@ -1499,6 +1499,9 @@
     },
     "email": {
      "type": "string"
+    },
+    "renewal_threshold_days": {
+     "type": "integer"
     }
    },
    "required": []
