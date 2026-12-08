@@ -25,6 +25,12 @@ def taken_account_message(provider, account_id):
             f"Edit it, or give the new account another name.")
 
 
+# What a POST that creates a DNS account reads, on each of its paths. Any other key is refused
+# with a 400 that names it (request_fields.json_body_keys): `credentials` for `config` answered 200
+# and saved the account without them (#1577).
+ACCOUNT_CREATE_KEYS = ('name', 'account_id', 'provider', 'config', 'set_as_default')
+
+
 def refuses_a_taken_account(dns_manager_of):
     """Decorator: a POST that creates an account under a name in use answers 409.
 

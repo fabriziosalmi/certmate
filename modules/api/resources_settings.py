@@ -17,7 +17,9 @@ from flask_restx import Resource
 import logging
 
 from ..core import account_checks, dns_availability
-from ..core.dns_providers import refuses_a_taken_account, refuses_to_delete_an_account_in_use
+from ..core.dns_providers import (
+    ACCOUNT_CREATE_KEYS, refuses_a_taken_account, refuses_to_delete_an_account_in_use)
+from ..core.request_fields import json_body_keys
 from ..core.settings import mask_secrets_in_settings
 from .resource_context import ApiContext, instance_wide
 
@@ -242,12 +244,14 @@ def create_settings_resources(api, models, ctx: ApiContext) -> dict:
 
         @api.doc(security='Bearer', params=_CHECK_PARAMS)
         @ctx.auth.require_role('admin')
+        @json_body_keys(*ACCOUNT_CREATE_KEYS)
         @refuses_a_taken_account(lambda: ctx.dns)
         @account_checks.checks_before_save('dns', lambda: ctx.managers, account_checks.dns_create_target)
         def post(self, provider=None):
-            """Add new DNS provider account"""
+            """Add new DNS provider account. A key outside the five it reads is a 400 that names it."""
             try:
-                data = api.payload
+                # A JSON object with only known keys (json_body_keys, #1577).
+                data = request.get_json(silent=True)
                 name = data.get('name') or data.get('account_id')
                 req_provider = provider or data.get('provider')
                 config = data.get('config', {})

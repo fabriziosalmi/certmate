@@ -3125,6 +3125,16 @@ The `POST` body: `name` (or `account_id`), the account's identifier;
 provider's credentials under the same keys the settings page uses (see
 [DNS providers](dns-providers.md)); and `set_as_default` (optional).
 
+Since API contract **2.90** the body must be a JSON object sent as
+`application/json`, with no key outside those five. A key it does not read is a
+`400` with `code: INVALID_REQUEST` that names it in `unknown`, and nothing is
+saved; so is a body sent without that content type. Both are refused before
+`?check=1` (below) calls the provider. Before 2.90 a key it did not read was
+ignored: `credentials` in place of `config` answered `200` and saved the account
+without them, and a body without the content type answered `500`. This holds on
+every path of the create, the deprecated one and the dashboard's
+`/api/web/settings/accounts` included.
+
 <!-- request: POST /api/dns/accounts -->
 ```json
 {
