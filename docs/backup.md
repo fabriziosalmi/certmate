@@ -37,7 +37,11 @@ each generate one.
 ## When backups are taken
 
 - **Automatically**, whenever DNS providers, domains, certificates or settings
-  change. Logging in does not take one.
+  change. Logging in does not take one. The archive holds the state the change
+  left: the settings as they were saved, with the certificates and data as they
+  are when the archive is built. The newest archive is therefore the state after
+  the last change, and the one before it holds the settings as they were before
+  that change. A change that is refused takes none.
 - **On demand**, from Settings > Backup (**Create Unified Backup**) or through
   the API. `POST /api/backups/create` with `"include_secrets": true` takes a
   disaster-recovery archive whether a passphrase is set or not, as a deliberate
