@@ -635,7 +635,7 @@ get_crl_info() # Get CRL metadata
  "operation": "create|revoke|renew|download|batch_import",
  "resource_type": "certificate|endpoint",
  "resource_id": "cert-001",
- "status": "success|failure|denied",
+ "status": "success|skipped|failure|denied",
  "user": "admin@example.com",
  "ip_address": "192.168.1.1",
  "details": {},

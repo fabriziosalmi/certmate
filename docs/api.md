@@ -2110,6 +2110,11 @@ Renews through certbot, which renews only what is due unless `force` is true.
 (the provider recorded for the certificate) and `duration` (seconds). The last two were
 always `null` before API contract **2.37**.
 
+A renewal that replaced nothing is written to the audit log with `status: skipped`,
+`details.renewed: false` and the reason in `details.reason` (see
+[Entry shape](#entry-shape)). Before API contract **2.92** it was written as `success`,
+like a renewal.
+
 **Errors**: 404 when no certificate exists for the domain, 403 scope, 409 operation in
 progress or `EXTERNAL_CERTIFICATE`, 422 renewal failed (`RENEWAL_FAILED`, or `REISSUE_REQUIRED` when no private key is left).
 
@@ -3838,7 +3843,7 @@ tail -f logs/audit/certificate_audit.log
   "status": "success",
   "user": "api_key:renew-bot",
   "ip_address": "10.0.0.9",
-  "details": {"force": false},
+  "details": {"force": false, "renewed": true},
   "error": null,
   "actor": {
     "kind": "agent",
@@ -3851,6 +3856,16 @@ tail -f logs/audit/certificate_audit.log
 }
 ```
 
+- **`status`**: `success`; `failure`, with the reason in `error`; `denied`, when
+  a role or a key's scope refused the request; or `skipped`, since API contract
+  **2.92**: the operation had nothing to do. A manual renewal that replaced
+  nothing is `skipped`, with `details.renewed: false` and the reason in
+  `details.reason`, such as `Certificate not yet due for renewal`, or `Reissued
+  from the stored CSR, but the CA returned the same certificate` for a CSR-only
+  certificate. One that did renew has `details.renewed: true`. Before 2.92 both
+  were `success`, and `details` held only `force`. The scheduled renewal writes
+  no entry for a certificate certbot finds not yet due, as before. The SIEM sink
+  sends `skipped` at a success's severity: syslog 6 (informational), CEF 3.
 - **`actor.kind`** — `user` (a human session / OIDC login), `api_token` (an API
   key or the API Bearer Token), `agent` (an API key explicitly flagged
   as an AI/MCP agent — see below), `scheduler` (an unattended renewal job), or

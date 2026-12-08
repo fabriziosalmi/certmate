@@ -158,9 +158,19 @@
             return entry.status === 'denied';
         }
 
+        // A skipped operation (status skipped) had nothing to do: a renewal
+        // that was not due, or for which the CA sent the same certificate
+        // back. Nothing changed, so it never reads as the operation it
+        // skipped ("Renewed"), and its icon is in neutral colours. Why it was
+        // skipped is the server's details.reason, on the row (#1577).
+        function isSkipped(entry) {
+            return entry.status === 'skipped';
+        }
+
         function getOpStyle(entry) {
             if (isDryRun(entry)) return opIcons.test;
             if (isRefusal(entry)) return { icon: 'fa-hand', color: 'text-amber-500', bg: 'bg-warning-surface' };
+            if (isSkipped(entry)) return { icon: (opIcons[entry.operation] || {}).icon || 'fa-circle', color: 'text-gray-400', bg: 'bg-surface-2' };
             if (entry.status === 'failure') return opIcons.failure;
             return opIcons[entry.operation] || { icon: 'fa-circle', color: 'text-gray-400', bg: 'bg-surface-2' };
         }
@@ -211,6 +221,10 @@
         function opLabel(entry) {
             if (isDryRun(entry)) return 'Hook test';
             if (isRefusal(entry)) return 'Refused: ' + String(entry.operation || '').replace(/_/g, ' ');
+            if (isSkipped(entry)) {
+                return entry.operation === 'renew' ? 'Not renewed'
+                    : 'Skipped: ' + String(entry.operation || '').replace(/_/g, ' ');
+            }
             var labels = {
                 create: 'Created',
                 renew: 'Renewed',
@@ -396,7 +410,9 @@
                         // set_auto_renew (toggling auto-renew is not a renewal).
                         // A refusal (status denied) is left out of every
                         // operation family: "Downloaded" lists what was handed
-                        // over, and "Refused" lists what was not.
+                        // over, and "Refused" lists what was not. A skipped
+                        // one stays in its family, as a failed one does: it
+                        // was an attempt, and its row says nothing changed.
                         entries = entries.filter(function(e) {
                             return e.status !== 'denied' && (e.operation === opFilter
                                 || e.operation.indexOf(opFilter + '_') === 0

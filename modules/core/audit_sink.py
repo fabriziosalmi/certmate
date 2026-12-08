@@ -49,10 +49,12 @@ DEFAULT_CONFIG = {
     'app_name': 'certmate',
 }
 
-# RFC 5424 severity per audit status (lower = more severe).
-_SEVERITY = {'success': 6, 'failure': 3, 'denied': 4}  # info / error / warning
+# RFC 5424 severity per audit status (lower = more severe). `skipped` is an
+# operation that had nothing to do, such as a renewal that was not due: as
+# informational as a success, where the default would have made it a notice.
+_SEVERITY = {'success': 6, 'skipped': 6, 'failure': 3, 'denied': 4}  # info / error / warning
 # CEF severity 0-10.
-_CEF_SEVERITY = {'success': 3, 'failure': 8, 'denied': 6}
+_CEF_SEVERITY = {'success': 3, 'skipped': 3, 'failure': 8, 'denied': 6}
 
 
 def _severity(status):

@@ -647,7 +647,9 @@ class AuditLogger:
             operation: Operation type (create, revoke, renew, download, etc.)
             resource_type: Resource type (certificate, csr, crl, etc.)
             resource_id: Resource identifier
-            status: Operation status (success, failure, denied)
+            status: Operation status (success, skipped, failure, denied);
+                skipped is an operation that had nothing to do, such as a
+                renewal that was not due
             details: Additional operation details
             user: User who performed operation
             ip_address: IP address of requester
