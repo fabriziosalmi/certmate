@@ -1,6 +1,6 @@
 # Architecture de CertMate
 
-<!-- CERTMATE-TRANSLATED-FROM 017ac1230cadbab9 -->
+<!-- CERTMATE-TRANSLATED-FROM 4dcbcdd5dedde3a3 -->
 
 Ce document couvre l'architecture complète de CertMate — à la fois le système de certificats serveur principal et le sous-système de certificats clients.
 
@@ -618,7 +618,7 @@ get_crl_info() # Obtenir les métadonnées de la CRL
  "operation": "create|revoke|renew|download|batch_import",
  "resource_type": "certificate|endpoint",
  "resource_id": "cert-001",
- "status": "success|failure|denied",
+ "status": "success|skipped|failure|denied",
  "user": "admin@example.com",
  "ip_address": "192.168.1.1",
  "details": {},

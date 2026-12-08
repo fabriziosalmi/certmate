@@ -1541,12 +1541,18 @@ class CertificateService:
                                   ReissueRequired)):
                 self._record_renewal(domain, False, started, e)
             raise
-        self._audit_emit(audit_ctx, 'renew', domain, 'success',
-                         details={'force': bool(force)})
-        # renewed=False is certbot's "not yet due" no-op: nothing was
-        # replaced, so deploy hooks must not fire. Default True keeps the
-        # behaviour for older manager results without the flag.
-        if bool(result.get('renewed', True)):
+        # renewed=False is certbot's "not yet due" no-op, or a CA that sent the
+        # same certificate back: nothing was replaced, so deploy hooks must not
+        # fire, and the audit row says `skipped` with the manager's reason,
+        # where it said `success` like a renewal (#1577). Default True keeps
+        # the behaviour for older manager results without the flag.
+        renewed = bool(result.get('renewed', True))
+        details = {'force': bool(force), 'renewed': renewed}
+        if not renewed and result.get('message'):
+            details['reason'] = str(result['message'])
+        self._audit_emit(audit_ctx, 'renew', domain,
+                         'success' if renewed else 'skipped', details=details)
+        if renewed:
             self._certs.forget_renewal_failure(domain)
             self._publish('certificate_renewed', {'domain': domain})
             self._record_renewal(domain, True, started)
