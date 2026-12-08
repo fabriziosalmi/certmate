@@ -2965,6 +2965,17 @@ carries that hook's `hook_id` and the `field` at fault (`hook`, `name`,
 refusal of something else, such as `enabled`, carries neither. Every save is audited, without the hook commands themselves. What the block holds and how
 hooks run: [deploy-hooks.md](./deploy-hooks.md).
 
+The `POST` body is a JSON object sent as `application/json`, with any of the
+four keys of the block: `enabled`, `global_hooks`, `domain_hooks` and `targets`.
+Since API contract **2.91** any other key is a `400` with `code: INVALID_REQUEST`
+that names it in `unknown`, and nothing is saved; so is a body sent without that
+content type. A key outside the four that holds what the block already holds
+under that name, as `GET` returned it, is neither refused nor saved again, so
+reading the configuration and sending it back works on an instance that stored
+such a key before. Before 2.91 any key was stored: a body wrapped in
+`{"deploy_hooks": {...}}` answered `200` and was kept where nothing reads it, so
+its hooks never ran, and a body without the content type answered `500`.
+
 #### Deploy-hook history
 
 **Endpoint**: `GET /api/deploy/history` — admin

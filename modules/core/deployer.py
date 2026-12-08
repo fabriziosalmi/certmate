@@ -39,6 +39,12 @@ DEFAULT_ON_EVENTS = ['created', 'renewed']
 MAX_TIMEOUT = 300
 MAX_HISTORY_ENTRIES = 500
 
+# The keys of the deploy_hooks block that anything reads. POST /api/deploy/config refuses any
+# other with a 400 that names it, unless it holds what the block already holds (#1577): a body
+# wrapped in {"deploy_hooks": {...}} answered 200 and was stored where nothing reads it, its
+# commands unseen by the guard.
+DEPLOY_CONFIG_KEYS = ('enabled', 'global_hooks', 'domain_hooks', 'targets')
+
 # A deploy run's lifecycle in the history file. `running` is written before the
 # command starts, so an interrupted hook leaves a record instead of nothing;
 # `success`/`failure` supersede it. `interrupted` is never written — it is what
@@ -1170,7 +1176,7 @@ class DeployManager:
     # ------------------------------------------------------------------
 
     def get_config(self):
-        """Return deploy_hooks config with defaults."""
+        """Return deploy_hooks config with defaults. The keys read are DEPLOY_CONFIG_KEYS."""
         settings = self.settings_manager.load_settings()
         config = settings.get('deploy_hooks', {
             'enabled': False,
