@@ -180,3 +180,12 @@ the SMTP channel on Sundays at 00:00 server time. It is on whenever
 notifications and the SMTP channel are enabled; the Weekly Digest toggle in
 Settings > Notifications turns it off, and its **Send now** button sends one
 immediately.
+
+Its activity line counts the last 7 days of the audit log: the server
+certificates created and renewed, through the API or by the nightly renewal,
+and every audited operation that failed. A renewal that replaced nothing is not
+counted, nor is a client certificate, which has totals of its own above it.
+Before #1628 it counted operation names nothing writes, and said 0 created and
+0 renewed every week. It reads the latest 500 entries of the audit log, so on
+an instance that writes more than that in a week the counts cover less than 7
+days.

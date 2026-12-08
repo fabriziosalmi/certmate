@@ -71,10 +71,15 @@ def mock_managers():
     ]
 
     audit_logger = MagicMock()
+    # The rows the application writes (#1628): these named operations nothing writes,
+    # `certificate_created` and `certificate_renewed`, and so held the digest to them.
     audit_logger.get_recent_entries.return_value = [
-        {'timestamp': '2099-01-01T00:00:00', 'operation': 'certificate_created', 'status': 'success'},
-        {'timestamp': '2099-01-02T00:00:00', 'operation': 'certificate_renewed', 'status': 'success'},
-        {'timestamp': '2099-01-03T00:00:00', 'operation': 'certificate_create', 'status': 'failure'},
+        {'timestamp': '2099-01-01T00:00:00', 'operation': 'create', 'resource_type': 'certificate',
+         'status': 'success'},
+        {'timestamp': '2099-01-02T00:00:00', 'operation': 'renew', 'resource_type': 'certificate',
+         'status': 'success'},
+        {'timestamp': '2099-01-03T00:00:00', 'operation': 'create', 'resource_type': 'certificate',
+         'status': 'failure'},
     ]
 
     notifier = MagicMock()
