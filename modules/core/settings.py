@@ -1211,7 +1211,7 @@ class SettingsManager:
         # Work a holder of `_lock` hands to `_after_unlock`, kept per thread
         # and run when that thread's outermost hold ends. See `_locked`.
         self._hold = threading.local()
-        # Pre-save backups no longer queue on `_lock`, so they queue on this:
+        # The backups of saves no longer queue on `_lock`, so they queue on this:
         # two built at once would each hold a copy of the audit chain in
         # memory and race on retention.
         self._backup_lock = threading.Lock()
@@ -1991,8 +1991,8 @@ class SettingsManager:
                 # request long.
                 return default_settings
 
-    def _pre_save_backup(self, settings, backup_reason):
-        """The backup `save_settings` takes, built outside the settings lock. Never raises."""
+    def _back_up_the_save(self, settings, backup_reason):
+        """The backup of what `save_settings` wrote, built outside the settings lock. Never raises."""
         try:
             with self._backup_lock:
                 # An automatic backup is complete — and therefore able
@@ -2011,12 +2011,12 @@ class SettingsManager:
                 result = self.file_ops.create_unified_backup(
                     settings, backup_reason, include_secrets=can_encrypt)
             if not result:
-                logger.warning("Pre-save backup failed (disk full or permission error?). "
+                logger.warning("The backup of a settings save failed (disk full or permission error?). "
                                "The save went ahead, but no restore point was created.")
             elif not can_encrypt:
                 self._warn_no_restore_point_once()
         except Exception as backup_err:
-            logger.warning("Pre-save backup raised an exception: %s. "
+            logger.warning("The backup of a settings save raised an exception: %s. "
                            "The save went ahead.", backup_err)
 
     def save_settings(self, settings, backup_reason="auto_save"):
@@ -2052,23 +2052,6 @@ class SettingsManager:
 
                 if self._managed:
                     on_disk = self._managed.normalise_baseline(on_disk)
-
-                # Take a backup with this save (if settings file exists).
-                # A failed backup is logged as a warning but does not block the save —
-                # the caller's changes should not be lost just because disk is temporarily full.
-                # backup_reason=None disables backup (high-frequency writes like
-                # API key last_used_at updates).
-                #
-                # What goes into it is fixed here, under the lock; the archive
-                # is built once the lock is released, before the outermost
-                # caller returns. It used to be built here: the zip carries the
-                # audit chain, which grows with every download, so on a busy
-                # instance it took a minute, and every read and write of the
-                # settings — a download's last_used_at write among them —
-                # waited for it.
-                if backup_reason is not None and self.settings_file.exists():
-                    snapshot = _put_back_environment_overlay(settings, on_disk, self._managed_paths())
-                    self._after_unlock(lambda: self._pre_save_backup(snapshot, backup_reason))
 
                 # Validate settings structure
                 if not isinstance(settings, dict):
@@ -2209,10 +2192,29 @@ class SettingsManager:
                         settings['dns_propagation_seconds'].setdefault(k, v)
 
                 to_write = _put_back_environment_overlay(settings, on_disk, self._managed_paths())
+                # The first write, which creates the file, takes no backup;
+                # backup_reason=None takes none either (high-frequency writes
+                # like an API key's last_used_at).
+                back_up = backup_reason is not None and self.settings_file.exists()
 
                 # Save settings
                 if self.file_ops.safe_file_write(self.settings_file, to_write, is_json=True):
                     logger.info("Settings saved successfully")
+                    # A backup of what was just written: the archive holds the
+                    # state this save left, so the archive before the newest is
+                    # the state before it, and its certificates agree with its
+                    # settings (a certificate is written before the save that
+                    # registers it). A refused save writes no archive. Both
+                    # used to differ: the settings were copied before they were
+                    # validated, so a refused save left an archive of settings
+                    # that never existed, and the code called it a pre-save
+                    # backup (#1577). The archive is built once the lock is
+                    # released, before the outermost caller returns: it carries
+                    # the audit chain, which on a busy instance took a minute,
+                    # and every read and write of the settings waited for it.
+                    # A failed backup is a warning; the save stands.
+                    if back_up:
+                        self._after_unlock(lambda: self._back_up_the_save(to_write, backup_reason))
                     # Invalidate the request-scoped cache: a caller in the
                     # same request that loads again must see the new values
                     # rather than the pre-write copy stashed on flask.g.

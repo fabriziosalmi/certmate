@@ -146,7 +146,7 @@ def test_an_empty_file_has_nothing_to_lose_and_is_written(manager, monkeypatch):
     assert _on_disk(manager).get('email') in ('', None)
 
 
-def test_the_backup_taken_before_a_save_holds_what_was_saved_not_the_environment(manager, monkeypatch):
+def test_the_backup_of_a_save_holds_what_was_saved_not_the_environment(manager, monkeypatch):
     _save_through_the_interface(manager, email='ui@example.com')
     monkeypatch.setenv('LETSENCRYPT_EMAIL', 'env@example.com')
     monkeypatch.setenv('CLOUDFLARE_TOKEN', 'env-token')

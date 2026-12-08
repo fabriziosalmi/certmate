@@ -139,7 +139,7 @@ def test_the_backup_exists_when_the_save_returns(manager):
     assert len(backups) == 1
 
 
-def test_the_backup_holds_what_the_save_was_given_not_what_a_later_write_made(manager):
+def test_the_backup_holds_what_the_save_wrote_not_what_a_later_write_made(manager):
     """The settings are copied for the backup inside the lock; only the zip is built outside it."""
     backup = _SlowBackup(manager)
     first, _ = _in_thread(lambda: manager.update(_mark, 'api_key_management'))
@@ -154,7 +154,7 @@ def test_the_backup_holds_what_the_save_was_given_not_what_a_later_write_made(ma
     assert backed_up['marker'] == 'written'
 
 
-def test_pre_save_backups_are_built_one_at_a_time(manager):
+def test_the_backups_of_saves_are_built_one_at_a_time(manager):
     """Two saves no longer queue on the settings lock, so the backups queue on their own.
 
     Building two of them at once would hold two copies of the audit chain in
