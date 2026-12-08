@@ -136,4 +136,4 @@ def test_searching_for_not_renewed_finds_the_skipped_renewal(activity):
     activity.fill('#filterSearch', 'not renewed')
     rows = activity.locator('#activityList [data-entry-index]')
     expect(rows).to_have_count(1)
-    assert 'quiet.example.com' in rows.inner_text()
+    expect(_row(activity, 'quiet.example.com')).to_have_count(1)
