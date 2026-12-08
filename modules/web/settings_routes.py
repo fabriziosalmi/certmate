@@ -6,7 +6,9 @@ from pathlib import Path
 from flask import abort, make_response, request, jsonify
 
 from modules.core.auth import EMAIL_TAKEN, not_for_domain_restricted_keys
-from modules.core.request_fields import json_body_keys, json_booleans
+from modules.core.request_fields import (
+    NOT_A_JSON_OBJECT, json_body_keys, json_booleans, unknown_keys, unknown_keys_answer)
+from modules.core.deployer import DEPLOY_CONFIG_KEYS
 from modules.core.constants import iter_cert_domain_dirs
 from modules.core.utils import validate_email
 from modules.core.domain_entries import entry_domain
@@ -394,9 +396,31 @@ def _test_failure(result):
     return str(result.get('error') or 'the test did not pass')[:500]
 
 
+def _deploy_config_body(deploy_manager):
+    """``(body, None)``, the POST body as save_config gets it, or ``(None, refusal)``.
+
+    A key outside DEPLOY_CONFIG_KEYS answered 200 and was stored where nothing
+    reads it, and a body without a JSON content type answered 500 (#1577). Both
+    are a 400 now. A key outside the four that holds what the block holds under
+    that name is the echo of a GET, and is left out of the save rather than
+    refused (request_fields.unknown_keys), so reading the configuration and
+    sending it back still works on an instance that stored such a key before.
+    """
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return None, (jsonify({'error': NOT_A_JSON_OBJECT, 'code': 'INVALID_REQUEST'}), 400)
+    unknown = unknown_keys(data, DEPLOY_CONFIG_KEYS, deploy_manager.get_config())
+    if unknown:
+        return None, (jsonify(unknown_keys_answer(unknown, DEPLOY_CONFIG_KEYS)), 400)
+    return {key: value for key, value in data.items() if key in DEPLOY_CONFIG_KEYS}, None
+
+
 def _save_deploy_config(deploy_manager, audit_logger):
-    """POST /api/deploy/config: confirm key delivery, validate, save, audit."""
-    data, err = _stamp_key_delivery_consent(deploy_manager, audit_logger, request.json or {})
+    """POST /api/deploy/config: read the body, confirm key delivery, validate, save, audit."""
+    body, refusal = _deploy_config_body(deploy_manager)
+    if refusal:
+        return refusal
+    data, err = _stamp_key_delivery_consent(deploy_manager, audit_logger, body)
     if err:
         return jsonify({'error': err}), 400
     ok, err = deploy_manager.save_config(data)

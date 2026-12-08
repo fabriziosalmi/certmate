@@ -152,7 +152,6 @@ def json_body_keys(*keys):
     from flask import request
 
     known = frozenset(keys)
-    read = ', '.join(sorted(known))
 
     def decorator(view):
         @wraps(view)
@@ -162,11 +161,31 @@ def json_body_keys(*keys):
             data = request.get_json(silent=True)
             if not isinstance(data, dict):
                 return {'error': NOT_A_JSON_OBJECT, 'code': 'INVALID_REQUEST'}, 400
-            unknown = sorted(set(data) - known)
+            unknown = unknown_keys(data, known)
             if unknown:
-                return {'error': f"Unknown keys in the request body: {', '.join(unknown)}. "
-                                 f"The keys read here are {read}.",
-                        'code': 'INVALID_REQUEST', 'unknown': unknown}, 400
+                return unknown_keys_answer(unknown, known), 400
             return view(*args, **kwargs)
         return guarded
     return decorator
+
+
+def unknown_keys(data, known, stored=None):
+    """The keys of *data* outside *known*, sorted.
+
+    A key that holds what *stored* holds under the same name is left out: a
+    client that read a resource and sends it back unchanged asks for nothing
+    with it. That is the rule POST /api/settings applies to its no-op echoes,
+    here for a block that may hold a key an older version accepted and nothing
+    reads (#1577). Refusing it would leave a client that reads, edits and sends
+    back with a 400 it cannot get out of, since a save never removes a key.
+    """
+    stored = stored if isinstance(stored, dict) else {}
+    return sorted(key for key in data
+                  if key not in known and (key not in stored or stored[key] != data[key]))
+
+
+def unknown_keys_answer(unknown, known):
+    """The 400 body for *unknown* keys: each named, in the message and in ``unknown``."""
+    return {'error': f"Unknown keys in the request body: {', '.join(unknown)}. "
+                     f"The keys read here are {', '.join(sorted(known))}.",
+            'code': 'INVALID_REQUEST', 'unknown': list(unknown)}
