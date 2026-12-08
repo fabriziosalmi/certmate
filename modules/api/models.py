@@ -574,6 +574,10 @@ def create_api_models(api):
             'and stored as objects, so a response always returns the object form.')),
         'email': fields.String(description='Email for Let\'s Encrypt'),
         'auto_renew': fields.Boolean(description='Enable auto-renewal'),
+        'renewal_threshold_days': fields.Integer(description=(
+            'Days before expiry a certificate renews at, 1 to 365, where that is at most half its '
+            'lifetime; otherwise the lifetime decides (docs/api.md, "When will it renew?"). '
+            'Returned since API contract 2.94, which refuses a string or a boolean for it.')),
         'api_bearer_token': MaskedString(description='API bearer token for authentication'),
         'dns_provider': fields.String(
             description='Active DNS provider',

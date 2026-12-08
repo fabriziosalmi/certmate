@@ -2539,6 +2539,21 @@ itself: a failed callback counts against the login limit of the caller's IP,
 so the next `GET /api/auth/oidc/login` from that IP backs off. Setting up a
 provider is in [sso.md](./sso.md).
 
+#### The renewal threshold in the settings
+
+Since API contract **2.94** `GET /api/settings` carries
+`renewal_threshold_days`, the threshold of
+[When will it renew?](#when-will-it-renew); before, only the settings page
+could read it back (#1577). Other keys `POST /api/settings` writes are not in
+its answer yet.
+
+Since the same version `POST /api/settings` takes `renewal_threshold_days` only
+as a whole number from 1 to 365. A string such as `"45"` was saved as 45, and a
+number such as 45.5 as 45; both are now a 400 `Input payload validation
+failed`, with the field named in `errors`, as for the other typed fields of the
+settings. A boolean is refused there and in a save from the settings page:
+`true` was saved as a threshold of one day.
+
 #### What a settings save does not decide
 
 Since API contract **2.74** the answer to `POST /api/settings` carries
