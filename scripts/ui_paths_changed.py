@@ -31,6 +31,15 @@ import sys
 # The rest of `modules/` is not here, although the pages call the API too: the
 # suite runs on the one self-hosted host, behind every other test job. The
 # nightly run is what looks at those changes.
+#
+# The requirements below are what the suite runs on: the `ui` job installs
+# requirements-build.lock, requirements.lock and requirements-test.lock on the
+# runner (Playwright among them), and the image it tests installs the build lock
+# and requirements.lock (gunicorn among them). Each lock is named with the .txt
+# it is resolved from, and requirements.constraints, under which the test lock
+# is resolved, because Dependabot edits the .txt and not always the lock. A pull
+# request that moved Playwright to 1.65.2 and gunicorn to 27.0.1 skipped the
+# suite (#1622, 2026-12-08). The other requirements files never reach it.
 PATTERNS = [
     'templates/*',
     'static/*',
@@ -40,6 +49,13 @@ PATTERNS = [
     'Dockerfile',
     '.github/workflows/ui-tests.yml',
     'scripts/ui_paths_changed.py',
+    'requirements.txt',
+    'requirements.lock',
+    'requirements.constraints',
+    'requirements-test.txt',
+    'requirements-test.lock',
+    'requirements-build.txt',
+    'requirements-build.lock',
 ]
 
 

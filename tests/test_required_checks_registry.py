@@ -311,9 +311,40 @@ def test_every_file_of_the_ui_suite_is_watched():
     ('README.md', False),
     ('Dockerfile.dev', False),
     ('staticfiles/app.js', False),
+    ('requirements.txt', True),
+    ('requirements.lock', True),
+    ('requirements.constraints', True),
+    ('requirements-test.txt', True),
+    ('requirements-test.lock', True),
+    ('requirements-build.txt', True),
+    ('requirements-build.lock', True),
+    ('requirements-azure.txt', False),
+    ('requirements-lint.lock', False),
+    ('requirements-minimal.lock', False),
+    ('requirements-storage-live.lock', False),
 ])
 def test_the_matcher_watches_what_the_suite_is_made_of(path, watched):
     assert uifilter.matches(path) is watched
+
+
+def test_every_requirements_file_the_suite_installs_is_watched():
+    """The `ui` job installs its locks on the runner, and the image it tests
+    installs the build lock and the lock of its default REQUIREMENTS_FILE. A
+    pull request that changes one of them, or the .txt it is resolved from,
+    changes what the suite runs on: Playwright and gunicorn moved in #1622 and
+    the suite was skipped."""
+    job = (WORKFLOWS / 'ui-tests.yml').read_text()
+    installed = set(re.findall(r'-r (requirements[\w.-]*\.lock)', job))
+    assert {'requirements-build.lock', 'requirements.lock',
+            'requirements-test.lock'} <= installed, installed   # CONTROL: still parsed
+    dockerfile = (REPO / 'Dockerfile').read_text()
+    default = re.search(r'^ARG REQUIREMENTS_FILE=(\S+)\.txt$', dockerfile, re.M)
+    assert default and 'requirements-build.lock' in dockerfile, 'Dockerfile layout changed'
+    installed |= {'requirements-build.lock', default.group(1) + '.lock'}
+    sources = {lock[:-len('.lock')] + '.txt' for lock in installed}
+    unwatched = sorted(p for p in installed | sources | {'requirements.constraints'}
+                       if not uifilter.matches(p))
+    assert unwatched == [], f'changed without the UI suite running: {unwatched}'
 
 
 def test_an_uncomputable_diff_runs_the_suite():
