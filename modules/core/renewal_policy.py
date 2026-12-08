@@ -10,8 +10,8 @@ it; and its ARI postponement does not last (measured: a second call inside `ari_
 renews). So the decision is made here, from the certificate itself, and certbot is told to renew
 (`--force-renewal`) when it is made.
 
-The rule, for a certificate of lifetime L (`notBefore`..`notAfter`) and the operator's threshold
-T (`renewal_threshold_days`):
+The rule, for a certificate of lifetime L (`notBefore` through `notAfter`, both included, as
+RFC 5280 counts it) and the operator's threshold T (`renewal_threshold_days`):
 
 * **margin**: T days before expiry, when T is at most L/2; otherwise the lifetime rule, L/3, or L/2 when L is under
   10 days (certbot 5.8's rule). The threshold is honoured wherever it means something for this
@@ -50,7 +50,15 @@ REASON_ARI_ENDED = 'ari_window_ended'
 
 
 def lifetime_seconds(not_before: datetime, not_after: datetime) -> int:
-    return max(0, int((not_after - not_before).total_seconds()))
+    """The validity period, `notBefore` through `notAfter` inclusive (RFC 5280, 4.1.2.5).
+
+    A certificate valid from 00:00:00 to 23:59:59 of one day lives 86400 seconds. Let's Encrypt
+    writes its 90-day certificates that way, `notAfter` one second short of 90 days after
+    `notBefore` (measured 2026-12-08 on two of them). Counted without that last second, the
+    lifetime was 7775999 seconds, 45 days was more than half of it, and a threshold of 45 fell to
+    the lifetime rule: 30 days (#1577).
+    """
+    return max(0, int((not_after - not_before).total_seconds()) + 1)
 
 
 def lifetime_margin_seconds(lifetime: int) -> float:
