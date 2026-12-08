@@ -132,3 +132,41 @@ def json_object_body(view):
             return {'error': NOT_A_JSON_OBJECT, 'code': 'INVALID_REQUEST'}, 400
         return view(*args, **kwargs)
     return guarded
+
+
+def json_body_keys(*keys):
+    """Decorator: refuse a write whose body is not a JSON object, or names a key the view does not read.
+
+    A view that reads the keys it knows and ignores the rest answers 200 to a
+    body that used another name for one of them, and saves what it read: a DNS
+    account created with ``credentials`` instead of ``config`` was saved with
+    no credentials (#1577). ``@json_body_keys('name', 'config')`` answers
+    ``({'error': ..., 'code': 'INVALID_REQUEST', 'unknown': [...]}, 400)``
+    before the view runs, naming every key outside *keys*, and the
+    ``json_object_body`` refusal for a body that is not a JSON object sent as
+    application/json. It looks at POST, PUT and PATCH only, so a route that
+    also answers GET keeps it.
+    """
+    from functools import wraps
+
+    from flask import request
+
+    known = frozenset(keys)
+    read = ', '.join(sorted(known))
+
+    def decorator(view):
+        @wraps(view)
+        def guarded(*args, **kwargs):
+            if request.method not in ('POST', 'PUT', 'PATCH'):
+                return view(*args, **kwargs)
+            data = request.get_json(silent=True)
+            if not isinstance(data, dict):
+                return {'error': NOT_A_JSON_OBJECT, 'code': 'INVALID_REQUEST'}, 400
+            unknown = sorted(set(data) - known)
+            if unknown:
+                return {'error': f"Unknown keys in the request body: {', '.join(unknown)}. "
+                                 f"The keys read here are {read}.",
+                        'code': 'INVALID_REQUEST', 'unknown': unknown}, 400
+            return view(*args, **kwargs)
+        return guarded
+    return decorator

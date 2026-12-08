@@ -6,11 +6,12 @@ from pathlib import Path
 from flask import abort, make_response, request, jsonify
 
 from modules.core.auth import EMAIL_TAKEN, not_for_domain_restricted_keys
-from modules.core.request_fields import json_booleans
+from modules.core.request_fields import json_body_keys, json_booleans
 from modules.core.constants import iter_cert_domain_dirs
 from modules.core.utils import validate_email
 from modules.core.domain_entries import entry_domain
-from modules.core.dns_providers import refuses_a_taken_account, refuses_to_delete_an_account_in_use
+from modules.core.dns_providers import (
+    ACCOUNT_CREATE_KEYS, refuses_a_taken_account, refuses_to_delete_an_account_in_use)
 from modules.core import account_checks
 
 logger = logging.getLogger(__name__)
@@ -835,6 +836,7 @@ def register_settings_routes(app, managers, require_web_auth, auth_manager,
                endpoint='api_dns_accounts_deprecated')
     @app.route('/api/web/settings/accounts', methods=['GET', 'POST'])
     @auth_manager.require_role('admin')
+    @json_body_keys(*ACCOUNT_CREATE_KEYS)
     @refuses_a_taken_account(lambda: dns_manager)
     @account_checks.checks_before_save('dns', lambda: managers, account_checks.dns_create_target)
     def api_dns_accounts(provider=None):
@@ -847,7 +849,8 @@ def register_settings_routes(app, managers, require_web_auth, auth_manager,
             return jsonify(accounts)
 
         try:
-            data = request.json or {}
+            # A JSON object with only known keys (json_body_keys, #1577).
+            data = request.get_json(silent=True)
             name = data.get('name') or data.get('account_id')
             req_provider = provider or data.get('provider')
             config = data.get('config', {})
