@@ -203,6 +203,7 @@ class Plan:
         path = path or template
         if not limited:
             self.forget_the_rate()
+        self.let_the_listeners_run()
         key = f'{verb.upper()} {re.sub(r"<[^>]+>", "<X>", template)}'
         client = client or self.admin
         kwargs = {'headers': self.headers if headers is None else headers}
@@ -251,6 +252,18 @@ class Plan:
         limiter = (self.container.managers.get('rate_limiter') if self.container else None)
         if limiter is not None:
             limiter.requests.clear()
+
+    def let_the_listeners_run(self):
+        """Every call sees what the listeners of the events published before it have done.
+
+        A certificate created, imported, renewed or replaced reaches the inventory and the cache
+        through the event bus, whose listeners run on threads of their own. A call made before
+        they ran recorded an answer that depended on how fast the runner was: on a pull request's
+        Python 3.14 job the walk deleted an imported certificate before the inventory listener
+        had recorded it, and `GET /api/inventory` counted no imported certificate (#1629)."""
+        events = self.container.managers.get('events') if self.container else None
+        if events is not None:
+            events._work.join()
 
     def wait_job(self, job_id, until=('succeeded', 'failed'), seconds=30):
         """Wait for an async issuance job to reach one of the states `until`. The job runs on a
