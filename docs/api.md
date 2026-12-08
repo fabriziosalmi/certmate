@@ -771,6 +771,10 @@ off by default, because a reissue changes the key and deploy hooks ship it.
 ```
 
 `enabled` is a JSON boolean. Answers `{"message", "domain", "auto_renew"}`.
+The body must be a JSON object sent as `application/json`: anything else, a
+body sent without that content type included, is `400 INVALID_REQUEST`, since
+API contract **2.89**; before, such a body answered
+`500 AUTO_RENEW_UPDATE_FAILED`.
 A missing `enabled` is `400 AUTO_RENEW_FLAG_REQUIRED`; a domain that is not
 tracked in settings is `404 DOMAIN_NOT_IN_SETTINGS`, because only those have a
 renewal flag to toggle. Turning it on for an external certificate is
