@@ -11,7 +11,7 @@ from flask import current_app, request
 from flask_restx import Resource
 
 from ..core.audit_context import audit_context_from_request
-from ..core.request_fields import json_booleans
+from ..core.request_fields import json_booleans, json_object_body
 from ..core.cert_jobs import IssuanceQueueFull
 from ..core.cert_service import CertificateNamesTaken, DomainOutOfScope
 from ..core.certificates import (
@@ -524,6 +524,7 @@ def create_lifecycle_resources(api, models, ctx: ApiContext) -> dict:
         @ctx.auth.require_role('operator')
         # default False so an ABSENT flag still reaches the view's own
         # AUTO_RENEW_FLAG_REQUIRED answer; a present non-boolean is refused here.
+        @json_object_body
         @json_booleans(enabled=False)
         def put(self, domain):
             """Enable or disable automatic renewal for a single certificate (issue #111).
@@ -537,7 +538,11 @@ def create_lifecycle_resources(api, models, ctx: ApiContext) -> dict:
             if err:
                 return {'error': err, 'code': 'INVALID_REQUEST'}, 400
             try:
-                data = api.payload or {}
+                # A dict: @json_object_body refused anything else with a 400. This
+                # read `api.payload`, which raises for a body sent without a JSON
+                # content type, so the same body that works as application/json
+                # answered 500 AUTO_RENEW_UPDATE_FAILED (#1577).
+                data = request.get_json(silent=True)
                 if 'enabled' not in data:
                     return {'error': 'Missing "enabled" boolean in request body', 'code': 'AUTO_RENEW_FLAG_REQUIRED'}, 400
                 enabled = request.json_booleans['enabled']

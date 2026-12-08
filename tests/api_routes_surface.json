@@ -20,7 +20,7 @@
    "headers": "the HTTP headers the delivery sends, set by the code"
   }
  },
- "contract_version": "2.88",
+ "contract_version": "2.89",
  "known_defects": {},
  "maps": {
   "GET /api/client-certs/stats": [

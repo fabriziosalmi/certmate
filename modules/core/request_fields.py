@@ -107,3 +107,28 @@ def json_booleans(**fields):
             return view(*args, **kwargs)
         return guarded
     return decorator
+
+
+NOT_A_JSON_OBJECT = 'Request body must be a JSON object sent as application/json'
+
+
+def json_object_body(view):
+    """Decorator: refuse a request whose body is not a JSON object sent as application/json.
+
+    A view that read its body with ``api.payload`` inside its error handler
+    turned a body sent without a JSON content type, or malformed JSON, into a
+    500 (#1577). This answers ``({'error': ..., 'code': 'INVALID_REQUEST'}, 400)``
+    before the view runs, so the view reads ``request.get_json(silent=True)``,
+    which is then a dict, without a branch of its own: the closures these views
+    live in carry a complexity budget that only comes down.
+    """
+    from functools import wraps
+
+    from flask import request
+
+    @wraps(view)
+    def guarded(*args, **kwargs):
+        if not isinstance(request.get_json(silent=True), dict):
+            return {'error': NOT_A_JSON_OBJECT, 'code': 'INVALID_REQUEST'}, 400
+        return view(*args, **kwargs)
+    return guarded
