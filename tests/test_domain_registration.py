@@ -689,7 +689,7 @@ def test_scan_runs_the_registration_check_last(real_app):
     # The registration check runs after discovery and the CT poll, so it sees
     # what they just added; the name-level checks follow it for the same reason.
     assert list(body) == ['discovery', 'ct_monitoring', 'domain_registration', 'domain_health']
-    mgr.run_check.assert_called_once_with()
+    mgr.run_check.assert_called_once_with(on_demand=True)  # #1599: a scan asks sooner
 
 
 # --------------------------------------------------------------------------- #

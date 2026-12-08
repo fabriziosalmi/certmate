@@ -498,15 +498,26 @@ DEFAULT_REGISTRATION_CONFIG = {
 MAX_LOOKUPS_PER_RUN = 100
 # Pause between lookups, for the same reason.
 LOOKUP_INTERVAL_SECONDS = 1.0
+# How old an answer has to be before a scan someone asked for (Scan now,
+# POST /api/inventory/scan) asks again. The schedule alone waits up to a week,
+# so a domain renewed or transferred kept its old date through every Scan now
+# in between (#1599). An hour still keeps repeated clicks from reaching the
+# registries as a burst.
+ON_DEMAND_RECHECK_AFTER = timedelta(hours=1)
 
 
-def is_due(stored, now):
+def is_due(stored, now, *, on_demand=False):
     """Whether a stored registration should be asked again at *now*.
 
     A registration changes on renewal, so most answers stay true for a long
     time. Asked again: never-asked and failed lookups after 6 hours; a domain
     expiring within 60 days daily, because that is when renewal happens and an
     alert must stop once it has; everything else weekly.
+
+    A scan someone asked for (*on_demand*) asks again any answer older than
+    :data:`ON_DEMAND_RECHECK_AFTER`: whoever presses Scan now after renewing
+    or transferring a domain expects to see the new date. A failed lookup
+    still waits 6 hours, since the usual failure is a registry's rate limit.
     """
     if stored is None:
         return True
@@ -516,6 +527,8 @@ def is_due(stored, now):
     age = now - checked
     if stored.get('status') == STATUS_UNAVAILABLE:
         return age >= timedelta(hours=6)
+    if on_demand:
+        return age >= ON_DEMAND_RECHECK_AFTER
     expires = _parse_utc(stored.get('expires_at'))
     if expires is not None and expires - now <= timedelta(days=60):
         return age >= timedelta(days=1)
@@ -607,8 +620,11 @@ class DomainRegistrationManager:
         names.update(config.get('extra_domains') or [])
         return sorted({r for r in (registrable_domain(n) for n in names) if r})
 
-    def run_check(self, *, force=False, max_lookups=MAX_LOOKUPS_PER_RUN):
+    def run_check(self, *, force=False, on_demand=False, max_lookups=MAX_LOOKUPS_PER_RUN):
         """Look up every tracked domain that is due.
+
+        *on_demand* is a scan someone asked for: what is due follows
+        :func:`is_due`'s on-demand rule, not the schedule's.
 
         A single lookup never raises (``RegistrationClient.lookup`` turns every
         failure into ``unavailable``), so one bad registry cannot stop the
@@ -621,10 +637,10 @@ class DomainRegistrationManager:
         """
         return exclusive_run(
             self._check_lock,
-            lambda: self._check(force=force, max_lookups=max_lookups),
+            lambda: self._check(force=force, on_demand=on_demand, max_lookups=max_lookups),
             label='Domain registration check', extra={'results': []})
 
-    def _check(self, *, force, max_lookups):
+    def _check(self, *, force, on_demand, max_lookups):
         """One check, with the caller holding :attr:`_check_lock`."""
         config = self.get_config()
         if not config.get('enabled') and not force:
@@ -632,7 +648,8 @@ class DomainRegistrationManager:
         tracked = self.tracked_domains(config)
         pruned = self.inventory.prune_registrations(tracked)
         now = self._now()
-        due = [d for d in tracked if force or is_due(self.inventory.get_registration(d), now)]
+        due = [d for d in tracked
+               if force or is_due(self.inventory.get_registration(d), now, on_demand=on_demand)]
         results = []
         for i, domain in enumerate(due[:max_lookups]):
             if i:

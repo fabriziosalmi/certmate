@@ -103,11 +103,14 @@ def _save_health_config(health, payload):
 
 def _scan_registrations(registration, result):
     """Run the registration check as the last step of a scan, isolated like
-    the discovery and CT steps: its failure is reported, not propagated."""
+    the discovery and CT steps: its failure is reported, not propagated.
+
+    Someone asked for this scan, so it asks again any answer older than an
+    hour rather than waiting for the schedule's week (#1599)."""
     if registration is None:
         return
     try:
-        result['domain_registration'] = registration.run_check()
+        result['domain_registration'] = registration.run_check(on_demand=True)
     except Exception as e:
         logger.error(f"Domain registration check failed: {e}")
         result['domain_registration'] = {'error': 'domain registration check failed'}

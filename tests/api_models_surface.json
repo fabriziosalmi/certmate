@@ -1,5 +1,5 @@
 {
- "contract_version": "2.86",
+ "contract_version": "2.87",
  "models": {
   "ACMEDNSConfig": {
    "properties": {
