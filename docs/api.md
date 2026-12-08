@@ -2717,6 +2717,12 @@ carries every leg's summary, so a caller can see which parts did run. Legs
 that were not busy do run — a poll declined because discovery is mid-sweep
 does not stop the registration check.
 
+Since API contract **2.87**, the registration check a scan runs asks again any
+registration last checked more than an hour ago (a failed lookup still after 6
+hours), where it followed the schedule's rule and kept a renewed or transferred
+domain's old date for up to a week (#1599). It still makes at most 100 lookups,
+one second apart, so each domain asked adds about a second to the answer.
+
 #### Cryptographic readiness report
 
 **Endpoint**: `GET /api/inventory/crypto-report` — viewer
@@ -2802,10 +2808,12 @@ scoped key sees only the domains its scope covers.
 `summary.tracked` (since **2.71**) is how many registrable domains are
 tracked, within the caller's scope: those of the certificates CertMate holds,
 of the inventory when `include_inventory` is on (the default), and the
-`extra_domains`. A scan looks them up only when registration checks are
-enabled (off by default), and then only the ones due (never asked, a failed
-lookup after 6 hours, a domain expiring within 60 days daily, the rest
-weekly), at most 100 per run. With no row, `tracked` above 0 means none has
+`extra_domains`. They are looked up only when registration checks are
+enabled (off by default), and then only the ones due, at most 100 per run.
+The daily check asks a domain never asked, a failed lookup after 6 hours, a
+domain expiring within 60 days daily, and the rest weekly; `POST
+/api/inventory/scan` (since **2.87**) asks again anything checked more than an
+hour ago, a failed lookup still after 6 hours. With no row, `tracked` above 0 means none has
 been looked up yet, and 0 means there is nothing to check.
 
 `status` is `ok`, `not_published` (the registry does not publish an expiry —

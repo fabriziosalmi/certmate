@@ -390,6 +390,12 @@ ban, so a sweep:
 
 A large estate is therefore covered over a few days, not in one burst.
 
+**Scan now** asks again any answer more than an hour old, so a domain you just
+renewed or transferred shows its new date on the next scan instead of up to a
+week later. A failed lookup still waits 6 hours, and the 100-lookup cap and the
+one-second pause still apply: each domain asked costs the scan about a second.
+**Refresh** only reloads what CertMate already knows.
+
 **Network.** RDAP goes over HTTPS and honours `HTTPS_PROXY`. WHOIS is a raw
 TCP connection to port 43. It cannot go through an HTTP proxy, and it is
 refused for private and loopback addresses by the same SSRF guard as the probe.

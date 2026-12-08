@@ -15,10 +15,12 @@
                 <span id="scanMsg" class="text-xs text-muted" role="status"></span>
                 <button type="button" id="scanNowBtn" data-click="InventoryPage.runScan"
                         class="{% if not inventory_admin %}hidden {% endif %}btn btn-primary btn-sm"
-                        title="Run a discovery sweep and CT-log poll now">
+                        title="Run a discovery sweep, a CT-log poll and the domain checks now. Registrations last checked over an hour ago are asked again.">
                     <i aria-hidden="true" class="fas fa-magnifying-glass mr-1"></i>Scan now
                 </button>
-                <button type="button" data-click="InventoryPage.load" class="btn btn-secondary btn-sm" title="Refresh" aria-label="Refresh inventory">
+                <!-- Refresh only reloads what CertMate already knows; Scan now is
+                     what asks again. #1599 read them as two ways to do the same. -->
+                <button type="button" data-click="InventoryPage.load" class="btn btn-secondary btn-sm" title="Reload the lists. Asks nothing again: Scan now does that." aria-label="Refresh inventory">
                     <i aria-hidden="true" class="fas fa-sync"></i>
                 </button>
             </div>

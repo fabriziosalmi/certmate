@@ -1012,6 +1012,17 @@ METADATA_SCHEMA_VERSION = 1
 #                                   theirs: the dashboard always sends an
 #                                   object, and none of those bodies is a way to
 #                                   ask for the default domain.
+#                                   2.87, MINOR: the registration check POST
+#                                   /api/inventory/scan runs asks again any
+#                                   registration last checked more than an
+#                                   hour ago, a failed lookup still after 6
+#                                   hours (#1599). It followed the daily
+#                                   check's rule (weekly, daily within 60 days
+#                                   of expiry), so a renewed or transferred
+#                                   domain kept its old date through every
+#                                   scan for up to a week. Same fields and
+#                                   statuses; the answer can take longer, about
+#                                   a second per domain asked, at most 100.
 #
 # Bump the MINOR when the surface grows in a way a caller can ignore: a new
 # endpoint, a new field on a response, a new optional request field. Bump the
@@ -1037,7 +1048,7 @@ METADATA_SCHEMA_VERSION = 1
 # snapshot lists these), a route with no 2xx answer (listed with its reason), the
 # dashboard's /api/web/ calls, or a change of MEANING with the structure
 # unchanged: for those, read the rule and move the number yourself.
-API_CONTRACT_VERSION = '2.86'
+API_CONTRACT_VERSION = '2.87'
 
 # Protocols the deployment probe can speak. A domain fact, not an API one: the
 # service validates against it and modules/api/tls_probe drives it (#672 — it
