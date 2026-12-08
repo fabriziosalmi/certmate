@@ -380,6 +380,12 @@ class TestDnsAccountSelector:
         """)
 
         browser_page.goto(BASE_URL)
+        # The form is in the New certificate panel, inert until it opens. This
+        # test chose a provider in the closed panel, which no user can do, and
+        # passed until Playwright 1.65 began waiting for an element to stop
+        # being inert (#1622).
+        browser_page.click('button[title="New certificate"]')
+        browser_page.wait_for_selector('#createCertFormContainer', state='visible')
         expect(browser_page.locator("#domain")).to_be_visible(timeout=10000)
         browser_page.select_option("#dns_provider_select", "cloudflare")
 

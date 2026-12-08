@@ -10,7 +10,7 @@
 """
 import pytest
 
-from tests.conftest import _REQUIRE_BROWSER, BASE_URL
+from tests.conftest import _REQUIRE_BROWSER, BASE_URL, FIELD_ROOM_JS
 
 if _REQUIRE_BROWSER:
     import importlib.util
@@ -60,7 +60,7 @@ def test_the_create_form_s_placeholders_are_not_cut(at_width, width):
         document.body.appendChild(probe);
         const needed = probe.getBoundingClientRect().width;
         probe.remove();
-        const available = el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+        const available = """ + FIELD_ROOM_JS + """(el, style);
         return [id, Math.round(needed), Math.round(available)];
     }).filter(([, needed, available]) => needed > available)""")
     assert cut == [], f'{width}px: placeholders cut [id, needed, available]: {cut}'

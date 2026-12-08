@@ -368,6 +368,17 @@ IMAGE_NAME = os.environ.get("CERTMATE_IMAGE", "certmate:test")
 CONTAINER_NAME = "certmate-test-suite"
 BASE_URL = f"http://localhost:{TEST_PORT}"
 
+# The width a text field gives its text, as a JS function of the field and its
+# computed style: its content box. Chromium 159 (Playwright 1.65.1) reports an
+# <input>'s clientWidth without its padding, where 156 reported the padding box
+# as for any other element, so `clientWidth - padding` read every input 24 px
+# narrower on a page that had not changed (#1622). An input never shows a
+# scrollbar, so its room is its border box less borders and padding; a textarea
+# can, and its clientWidth leaves the scrollbar out in both versions.
+FIELD_ROOM_JS = """((f, st) => (f.tagName === 'TEXTAREA' ? f.clientWidth
+    : f.offsetWidth - parseFloat(st.borderLeftWidth) - parseFloat(st.borderRightWidth))
+    - parseFloat(st.paddingLeft) - parseFloat(st.paddingRight))"""
+
 # The shared test container runs with an operator bearer token, like any
 # instance past its first minutes. It used to run in setup mode, where every
 # request is served as admin; setup mode now refuses deploy hooks, backups and
