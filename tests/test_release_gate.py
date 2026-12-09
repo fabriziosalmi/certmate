@@ -427,12 +427,28 @@ def _checkout_with_release_sh(tmp_path, venv, docker_desktop=None):
     return root
 
 
-def _after_setup(root):
+def _system_path_without_docker(tmp_path):
+    """One directory with every tool on SYSTEM_PATH but docker, in PATH order. CI's Linux
+    runners have docker in /usr/bin, so SYSTEM_PATH alone does not leave it missing."""
+    tools = tmp_path / "system-without-docker"
+    tools.mkdir()
+    for directory in map(pathlib.Path, SYSTEM_PATH.split(":")):
+        if not directory.is_dir():
+            continue
+        for tool in sorted(directory.iterdir()):
+            link = tools / tool.name
+            if tool.name == "docker" or link.is_symlink() or link.exists():
+                continue
+            link.symlink_to(tool)
+    return str(tools)
+
+
+def _after_setup(root, path=SYSTEM_PATH):
     """PATH, and what `certbot` resolves to, once release.sh's setup has run."""
     out = subprocess.run(
         ["bash", "-c", f'source "{root}/scripts/release.sh"; '
                        'printf "%s\\n" "$PATH"; command -v certbot || echo "not found"'],
-        capture_output=True, text=True, timeout=60, env={"PATH": SYSTEM_PATH, "HOME": str(root)})
+        capture_output=True, text=True, timeout=60, env={"PATH": path, "HOME": str(root)})
     assert out.returncode == 0, out.stderr
     path, certbot = out.stdout.splitlines()
     return path, certbot
@@ -455,10 +471,11 @@ def test_the_gates_start_the_venvs_certbot(tmp_path):
 def test_the_venv_stays_first_when_docker_desktops_cli_is_added(tmp_path):
     # On a Mac with Docker Desktop and docker off PATH, the setup adds Docker Desktop's
     # directory too. The venv must still come first, whatever order the two are added in.
+    # docker is kept off PATH on every host, or the setup has no reason to add the directory.
     docker_desktop = tmp_path / "Docker.app" / "bin"
     root = _checkout_with_release_sh(tmp_path, venv=True, docker_desktop=docker_desktop)
 
-    path, certbot = _after_setup(root)
+    path, certbot = _after_setup(root, path=_system_path_without_docker(tmp_path))
 
     entries = [pathlib.Path(entry).resolve() for entry in path.split(":")]
     assert entries[:2] == [(root / ".venv" / "bin").resolve(), docker_desktop.resolve()], (
