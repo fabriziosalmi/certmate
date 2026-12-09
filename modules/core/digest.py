@@ -108,10 +108,15 @@ class WeeklyDigest:
             status = entry.get('status', '')
             if status == 'failure':
                 failed += 1
-            elif op in ('certificate_create', 'certificate_created'):
-                created += 1
-            elif op in ('certificate_renew', 'certificate_renewed'):
-                renewed += 1
+            # The rows the API and the renewal sweep write (cert_service._audit_emit,
+            # CertificateManager._audit_scheduled_renew). It counted `certificate_create(d)` and
+            # `certificate_renew(ed)`, which nothing writes, so every digest said 0 and 0 (#1628).
+            # A renewal that replaced nothing is `skipped`, and is not one.
+            elif entry.get('resource_type') == 'certificate' and status == 'success':
+                if op == 'create':
+                    created += 1
+                elif op == 'renew':
+                    renewed += 1
 
         return {'created': created, 'renewed': renewed, 'failed': failed}
 
