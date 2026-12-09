@@ -481,8 +481,10 @@ class CAManager:
                 Encrypt issues an IP certificate with.
             key_type: Optional 'rsa' or 'ecdsa'. When omitted, no
                 ``--key-type`` flag is emitted and certbot picks its own
-                default (currently RSA-2048) — this preserves the
-                pre-feature behaviour for callers that don't opt in.
+                default: ECDSA on secp256r1 (P-256) in certbot 5.8.0. For a
+                new certificate, CertificateManager fills in the
+                ``default_key_type`` setting first; a reissue (``replace``)
+                passes none.
             key_size: RSA key size in bits (2048/3072/4096). Required when
                 ``key_type='rsa'`` and ignored otherwise.
             elliptic_curve: ECDSA curve name (secp256r1/secp384r1).
