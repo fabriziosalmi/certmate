@@ -4,6 +4,10 @@ One file per release, in [docs/releases/](docs/releases/). This page is
 generated from them by `scripts/build_release_index.py`; edit the release file,
 not this list.
 
+## v2.64.0 (the API answers 400 for a body it cannot read or a key it does not read, where it answered 500 or saved it unread, and a settings save no longer holds every request while its backup is built)
+
+[Read the notes](docs/releases/v2.64.0.md)
+
 ## v2.63.0 (the crypto report leaves private CAs and superseded certificates out of Chrome's P-256 CA count)
 
 [Read the notes](docs/releases/v2.63.0.md)
