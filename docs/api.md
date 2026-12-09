@@ -3177,6 +3177,12 @@ The `POST` body: `name` (or `account_id`), the account's identifier;
 provider's credentials under the same keys the settings page uses (see
 [DNS providers](dns-providers.md)); and `set_as_default` (optional).
 
+Since API contract **2.97** `set_as_default` must be a JSON boolean, on the create
+and on the update below: a string, a number or `null` is a `400` with
+`code: INVALID_REQUEST` that says so, and nothing is saved. Before 2.97 any
+non-empty string was true, so `"set_as_default": "false"` made the account the
+provider's default (#1647). Left out, it is `false`.
+
 Since API contract **2.90** the body must be a JSON object sent as
 `application/json`, with no key outside those five. A key it does not read is a
 `400` with `code: INVALID_REQUEST` that names it in `unknown`, and nothing is
@@ -3244,7 +3250,8 @@ refusal writes anything.
 The `PUT` body holds the fields to change at its top level, under the keys the
 create takes inside `config`. A field left out keeps its value, and so does one
 sent as `********`, the mask the settings page shows; `set_as_default`
-(optional) makes the account the provider's default.
+(optional, a JSON boolean, see the create above) makes the account the
+provider's default.
 
 <!-- request: PUT /api/dns/cloudflare/accounts/staging -->
 ```json

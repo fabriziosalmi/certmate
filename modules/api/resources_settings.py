@@ -20,7 +20,7 @@ from ..core import account_checks, dns_availability
 from ..core.dns_providers import (
     ACCOUNT_CREATE_KEYS, refuses_a_nested_field, refuses_a_taken_account,
     refuses_to_delete_an_account_in_use)
-from ..core.request_fields import json_body_keys
+from ..core.request_fields import json_body_keys, json_booleans
 from ..core.settings import mask_secrets_in_settings
 from .resource_context import ApiContext, instance_wide
 
@@ -247,6 +247,7 @@ def create_settings_resources(api, models, ctx: ApiContext) -> dict:
         @ctx.auth.require_role('admin')
         @json_body_keys(*ACCOUNT_CREATE_KEYS)
         @refuses_a_nested_field('config')
+        @json_booleans(set_as_default=False)
         @refuses_a_taken_account(lambda: ctx.dns)
         @account_checks.checks_before_save('dns', lambda: ctx.managers, account_checks.dns_create_target)
         def post(self, provider=None):
@@ -310,6 +311,7 @@ def create_settings_resources(api, models, ctx: ApiContext) -> dict:
         @api.doc(security='Bearer', params=_CHECK_PARAMS)
         @ctx.auth.require_role('admin')
         @refuses_a_nested_field()
+        @json_booleans(set_as_default=False)
         @account_checks.checks_before_save('dns', lambda: ctx.managers, account_checks.dns_update_target)
         def put(self, provider, account_id):
             """Update a DNS provider account"""
