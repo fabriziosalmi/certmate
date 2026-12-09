@@ -36,6 +36,15 @@ PY="${ROOT}/.venv/bin/python"
 if ! command -v docker >/dev/null 2>&1 && [ -x /Applications/Docker.app/Contents/Resources/bin/docker ]; then
   export PATH="/Applications/Docker.app/Contents/Resources/bin:$PATH"
 fi
+# The gates run "$PY" by its path, but what the tests start, they start by name: the
+# application runs `certbot certonly` and `certbot renew` through PATH. With the venv off
+# PATH, as in a plain login shell, the real-cert gate failed with "No such file or directory:
+# 'certbot'" after forty minutes of passing gates (2026-11-25). The venv goes first, after
+# every other change to PATH, so the certbot every gate starts is the one installed with
+# the application's requirements.
+if [ -d "${ROOT}/.venv/bin" ]; then
+  export PATH="${ROOT}/.venv/bin:$PATH"
+fi
 
 # Paths whose change makes the real-cert E2E MANDATORY (issuance pipeline).
 #
