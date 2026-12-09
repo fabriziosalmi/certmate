@@ -2115,9 +2115,21 @@ endpoint takes domains only.
 Renews through certbot, which renews only what is due unless `force` is true.
 
 **Response** (200 OK, or 202 Accepted with `async`): `message`, `domain`, `renewed`
-(`false` when the certificate was not yet due and nothing was replaced), `dns_provider`
+(`false` when nothing was replaced), `dns_provider`
 (the provider recorded for the certificate) and `duration` (seconds). The last two were
 always `null` before API contract **2.37**.
+
+When nothing was replaced, `message` says why, followed by the domain:
+
+| `message` before the domain | When |
+|---|---|
+| `Certificate not yet due for renewal` | certbot found the certificate not yet due |
+| `Imported certificate is not yet due for renewal` | an imported certificate, before its first renewal |
+| `Imported certificate already has a renewal lineage` | another renewal of the imported certificate got there first |
+| `Reissued from the stored CSR, but the CA returned the same certificate` | a [CSR certificate](csr-only-certificates.md) the CA sent back unchanged |
+
+Before API contract **2.95** it was `Certificate not yet due for renewal: <domain>`
+for each of them (#1643); the dashboard and the audit row already gave the reason.
 
 A renewal that replaced nothing is written to the audit log with `status: skipped`,
 `details.renewed: false` and the reason in `details.reason` (see

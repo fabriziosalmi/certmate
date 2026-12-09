@@ -39,6 +39,20 @@ def _refusal(error):
     return {'error': str(error), 'code': 'DOMAIN_OUT_OF_SCOPE'}, 403
 
 
+def _renew_message(domain, result, renewed):
+    """The renew answer's `message`: a renewal, or why nothing was replaced.
+
+    It said "not yet due" whenever nothing was replaced (#1643), also for a
+    CSR certificate the CA sent back unchanged and for an imported one another
+    renewal had already given a lineage. The manager says which: its message,
+    the one the audit row carries in `details.reason` and the dashboard's
+    route answers, followed by the domain as before.
+    """
+    if renewed:
+        return f'Certificate renewed successfully for {domain}'
+    return f"{result.get('message') or 'Certificate not yet due for renewal'}: {domain}"
+
+
 def _auto_renew_failure(error):
     if isinstance(error, ExternalCertificate):
         return {'error': str(error), 'code': error.code}, 409
@@ -345,16 +359,14 @@ def create_lifecycle_resources(api, models, ctx: ApiContext) -> dict:
                     audit_ctx=audit_ctx,
                 )
 
-                # renewed=False is certbot's "not yet due" no-op: nothing was
-                # replaced, so deploy hooks must not fire and the response must
-                # not claim a renewal happened. Default True keeps the frozen
+                # renewed=False: nothing was replaced, so deploy hooks must not
+                # fire and the response must not claim a renewal happened; the
+                # message says why (_renew_message). Default True keeps the frozen
                 # REST contract for older manager results without the flag.
                 renewed = bool(result.get('renewed', True))
 
                 return {
-                    'message': (f'Certificate renewed successfully for {domain}'
-                                if renewed
-                                else f'Certificate not yet due for renewal: {domain}'),
+                    'message': _renew_message(domain, result, renewed),
                     'domain': domain,
                     'renewed': renewed,
                     'dns_provider': result.get('dns_provider'),
