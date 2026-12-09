@@ -311,8 +311,11 @@ def test_no_settings_save_can_record_a_pass(instance, path):
     assert forged.status_code < 500, forged.get_json()
     assert _listed(client)['last_check']['outcome'] != 'passed'
     assert _ca_checks(client)[('letsencrypt', 'default')]['outcome'] != 'passed'
-    # The account routes neither: the DNS update merges what it is sent.
-    assert client.put('/api/dns/cloudflare/accounts/prod', json={'last_check': FORGED}).status_code == 200
+    # The account routes neither. The DNS update merged what it was sent, and saved
+    # this; since #1645 it refuses a field that holds an object, last_check included.
+    refused = client.put('/api/dns/cloudflare/accounts/prod', json={'last_check': FORGED})
+    assert refused.status_code == 400, refused.get_json()
+    assert refused.get_json()['fields'] == ['last_check']
     assert _listed(client)['last_check']['outcome'] != 'passed'
 
 

@@ -628,15 +628,14 @@ curl -X PUT http://localhost:8000/api/dns/cloudflare/accounts/production \
 curl -X GET http://localhost:8000/api/dns/cloudflare/accounts \
   -H "Authorization: Bearer YOUR_API_TOKEN"
 
-# Update an account
+# Update an account: the fields go at the top level of the body, not inside
+# "config" as on a create. A field left out keeps its value.
 curl -X PUT http://localhost:8000/api/dns/cloudflare/accounts/staging \
   -H "Authorization: Bearer YOUR_API_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
-    "config": {
-      "name": "Staging & Testing",
-      "api_token": "new_staging_token"
-    }
+    "name": "Staging & Testing",
+    "api_token": "new_staging_token"
   }'
 
 # Delete an account
