@@ -389,3 +389,88 @@ def test_sourcing_the_script_runs_nothing():
                          capture_output=True, text=True, timeout=60)
 
     assert out.returncode == 0 and out.stdout.strip() == "loaded", out.stderr
+
+
+# --- the venv's certbot ------------------------------------------------------------
+#
+# The gates run the venv's python by its path, but the application starts certbot by
+# name (`certbot certonly`, `certbot renew`), through PATH. Run from a login shell
+# without the venv on PATH, the real-cert gate failed with "No such file or directory:
+# 'certbot'" after forty minutes of passing gates (2026-11-25). Sourcing the script
+# runs its setup, so these load it from a copy that has a venv of its own, with PATH
+# reduced to the system's.
+
+SYSTEM_PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
+DOCKER_DESKTOP_BIN = "/Applications/Docker.app/Contents/Resources/bin"
+
+
+def _checkout_with_release_sh(tmp_path, venv, docker_desktop=None):
+    """A copy of release.sh in a scratch checkout. With docker_desktop, the copy looks
+    for Docker Desktop's CLI in that directory, which holds a stand-in docker."""
+    root = tmp_path / "checkout"
+    (root / "scripts").mkdir(parents=True)
+    script = RELEASE_SH.read_text(encoding="utf-8")
+    if docker_desktop:
+        assert script.count(DOCKER_DESKTOP_BIN) == 2, (
+            "release.sh no longer names Docker Desktop's CLI directory as this test expects")
+        docker_desktop.mkdir(parents=True)
+        docker = docker_desktop / "docker"
+        docker.write_text("#!/bin/sh\necho docker\n")
+        docker.chmod(0o755)
+        script = script.replace(DOCKER_DESKTOP_BIN, str(docker_desktop))
+    (root / "scripts" / "release.sh").write_text(script)
+    if venv:
+        (root / ".venv" / "bin").mkdir(parents=True)
+        certbot = root / ".venv" / "bin" / "certbot"
+        certbot.write_text("#!/bin/sh\necho certbot from the venv\n")
+        certbot.chmod(0o755)
+    return root
+
+
+def _after_setup(root):
+    """PATH, and what `certbot` resolves to, once release.sh's setup has run."""
+    out = subprocess.run(
+        ["bash", "-c", f'source "{root}/scripts/release.sh"; '
+                       'printf "%s\\n" "$PATH"; command -v certbot || echo "not found"'],
+        capture_output=True, text=True, timeout=60, env={"PATH": SYSTEM_PATH, "HOME": str(root)})
+    assert out.returncode == 0, out.stderr
+    path, certbot = out.stdout.splitlines()
+    return path, certbot
+
+
+def test_the_gates_start_the_venvs_certbot(tmp_path):
+    root = _checkout_with_release_sh(tmp_path, venv=True)
+
+    path, certbot = _after_setup(root)
+
+    venv_bin = (root / ".venv" / "bin").resolve()
+    assert pathlib.Path(path.split(":")[0]).resolve() == venv_bin, (
+        f"the venv is not first on PATH: {path}")
+    assert certbot != "not found", (
+        "certbot is not on PATH after release.sh's setup: the real-cert gate "
+        "fails with \"No such file or directory: 'certbot'\"")
+    assert pathlib.Path(certbot).resolve() == venv_bin / "certbot"
+
+
+def test_the_venv_stays_first_when_docker_desktops_cli_is_added(tmp_path):
+    # On a Mac with Docker Desktop and docker off PATH, the setup adds Docker Desktop's
+    # directory too. The venv must still come first, whatever order the two are added in.
+    docker_desktop = tmp_path / "Docker.app" / "bin"
+    root = _checkout_with_release_sh(tmp_path, venv=True, docker_desktop=docker_desktop)
+
+    path, certbot = _after_setup(root)
+
+    entries = [pathlib.Path(entry).resolve() for entry in path.split(":")]
+    assert entries[:2] == [(root / ".venv" / "bin").resolve(), docker_desktop.resolve()], (
+        f"expected the venv first, then Docker Desktop's directory: {path}")
+    assert pathlib.Path(certbot).resolve() == (root / ".venv" / "bin" / "certbot").resolve()
+
+
+def test_without_a_venv_the_path_is_left_as_it_was(tmp_path):
+    root = _checkout_with_release_sh(tmp_path, venv=False)
+
+    path, _ = _after_setup(root)
+
+    # Docker Desktop's directory may be prepended when docker is not on PATH: not the venv.
+    assert not any(".venv" in entry for entry in path.split(":")), path
+    assert path.endswith(SYSTEM_PATH), path
