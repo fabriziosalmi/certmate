@@ -40,9 +40,12 @@ A certificate's signature proves who the server is. It does not protect recorded
 so it is less urgent than key exchange, and it is not yet possible on the public web.
 
 - **Publicly trusted certificates.** CertMate issues these with certbot, which offers RSA
-  and ECDSA keys (`--key-type {rsa,ecdsa}` in certbot 5.8.0). When no key type is chosen,
-  certbot's default applies: ECDSA on `secp256r1` (P-256). A post-quantum signature is not
-  available for these certificates today:
+  and ECDSA keys (`--key-type {rsa,ecdsa}` in certbot 5.8.0). A new certificate for which no
+  key type is chosen gets the Default Certificate Key in Settings (`default_key_type`), RSA
+  2048 unless it was changed. CertMate passes it to certbot, so certbot's own default, ECDSA
+  on `secp256r1` (P-256), does not apply
+  (`tests/test_the_post_quantum_page_names_the_default_key.py`). A post-quantum signature is
+  not available for these certificates today:
   - The CA/Browser Forum Baseline Requirements (version 2.3.2, effective 3 December 2026)
     permit only RSA and ECDSA keys in publicly trusted TLS certificates (sections 6.1.5 and
     7.1.3).
@@ -53,8 +56,8 @@ so it is less urgent than key exchange, and it is not yet possible on the public
   - Let's Encrypt aims to make Merkle Tree Certificates generally available in early February
     2027, without a committed timeline (3 December 2026). It recommends that ACME clients
     support Merkle Tree Certificates, ACME profiles and ML-DSA, and default to ECDSA P-384
-    and RSA 3072 keys. CertMate will offer Merkle Tree Certificates when certbot supports
-    them (#1589).
+    and RSA 3072 keys. Whether CertMate's default key follows is an open decision, and
+    CertMate will offer Merkle Tree Certificates when certbot supports them (#1589).
 - **CertMate's own CAs**: the ACME server's root and the client certificate CA's are
   RSA 4096 by default. The ACME server's root can be ECDSA P-256 or P-384, or ML-DSA-44,
   ML-DSA-65 or ML-DSA-87, chosen with `CERTMATE_ACME_CA_KEY_ALGORITHM` when the root is
