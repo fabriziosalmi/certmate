@@ -863,6 +863,7 @@ def register_settings_routes(app, managers, require_web_auth, auth_manager,
     @auth_manager.require_role('admin')
     @json_body_keys(*ACCOUNT_CREATE_KEYS)
     @refuses_a_nested_field('config')
+    @json_booleans(set_as_default=False)
     @refuses_a_taken_account(lambda: dns_manager)
     @account_checks.checks_before_save('dns', lambda: managers, account_checks.dns_create_target)
     def api_dns_accounts(provider=None):
@@ -940,6 +941,7 @@ def register_settings_routes(app, managers, require_web_auth, auth_manager,
                methods=['DELETE', 'PUT'])
     @auth_manager.require_role('admin')
     @refuses_a_nested_field()
+    @json_booleans(set_as_default=False)
     @refuses_to_delete_an_account_in_use(lambda: managers)
     def api_dns_account_detail(account_id, provider=None):
         """Route for updating or deleting a DNS provider account"""
