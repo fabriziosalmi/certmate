@@ -9,6 +9,7 @@ from pathlib import Path
 
 from .constants import iter_cert_domain_dirs
 from .domain_entries import entry_domain
+from .request_fields import NOT_A_JSON_OBJECT
 from .secret_refs import SecretReferenceError, has_value, resolve
 from .structured_logging import scrub_log_value
 from .utils import _DNS_PROVIDER_CREDENTIALS
@@ -29,6 +30,60 @@ def taken_account_message(provider, account_id):
 # with a 400 that names it (request_fields.json_body_keys): `credentials` for `config` answered 200
 # and saved the account without them (#1577).
 ACCOUNT_CREATE_KEYS = ('name', 'account_id', 'provider', 'config', 'set_as_default')
+
+
+def nested_fields(data, within=None):
+    """The fields of *data* that hold a JSON object or a list, sorted: its own keys, or those of
+    its *within* key (a create's ``config``), named ``config.<key>``."""
+    fields = data.get(within) if within else data
+    if not isinstance(fields, dict):
+        return []
+    prefix = f'{within}.' if within else ''
+    return sorted(prefix + key for key, value in fields.items() if isinstance(value, (dict, list)))
+
+
+def nested_fields_answer(nested):
+    """The 400 body for *nested* fields: each named, in the message and in ``fields``."""
+    error = f"No field of a DNS account holds an object or a list, and these do: {', '.join(nested)}."
+    if 'config' in nested:
+        error += (' An update sends the fields at the top level of its body, as'
+                  ' {"api_token": "..."}, not inside "config".')
+    return {'error': error, 'code': 'INVALID_REQUEST', 'fields': nested}
+
+
+def refuses_a_nested_field(within=None):
+    """Decorator: a DNS account write whose fields hold an object or a list answers 400.
+
+    No field of a DNS account holds one: the credentials of every provider, the
+    name and the description are values of their own. An update merged its body
+    into the account key by key, and a create stored its ``config`` as given, so
+    a field sent as an object or a list was saved where nothing reads it, with a
+    200. The documentation showed an update inside ``{"config": {...}}``: the token
+    it carried was saved under ``config`` and issuance kept the old one (#1645).
+
+    The refusal names every such field, and for ``config`` says where the fields
+    go; a body that is not a JSON object sent as application/json is the
+    ``NOT_A_JSON_OBJECT`` 400 (it was a 500 on the update). Nothing is saved and
+    nothing is checked. *within* names the key that holds the fields, as on a
+    create; without it they are the body's own keys, as on an update. Returned
+    rather than raised, like refuses_a_taken_account, and it looks at POST and
+    PUT only, so the GET and DELETE these views also answer pass through.
+    """
+    def decorator(view):
+        @wraps(view)
+        def guarded(*args, **kwargs):
+            from flask import jsonify, make_response, request
+            if request.method not in ('POST', 'PUT'):
+                return view(*args, **kwargs)
+            data = request.get_json(silent=True)
+            if not isinstance(data, dict):
+                return make_response(jsonify({'error': NOT_A_JSON_OBJECT, 'code': 'INVALID_REQUEST'}), 400)
+            nested = nested_fields(data, within)
+            if nested:
+                return make_response(jsonify(nested_fields_answer(nested)), 400)
+            return view(*args, **kwargs)
+        return guarded
+    return decorator
 
 
 def refuses_a_taken_account(dns_manager_of):

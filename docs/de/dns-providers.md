@@ -1,6 +1,6 @@
 # DNS-Anbieter
 
-<!-- CERTMATE-TRANSLATED-FROM 960405878ffa9ca6 -->
+<!-- CERTMATE-TRANSLATED-FROM 58a7b1233a603504 -->
 
 CertMate unterstützt eine breite Palette von DNS-Anbietern für Let's Encrypt DNS-01-Challenges über individuelle certbot-Plugins. Die vollständige Liste befindet sich in der nachstehenden Tabelle.
 
@@ -592,15 +592,14 @@ curl -X PUT http://localhost:8000/api/dns/cloudflare/accounts/production \
 curl -X GET http://localhost:8000/api/dns/cloudflare/accounts \
   -H "Authorization: Bearer YOUR_API_TOKEN"
 
-# Ein Konto aktualisieren
+# Ein Konto aktualisieren: die Felder stehen auf der obersten Ebene des Bodys,
+# nicht in "config" wie beim Anlegen. Ein nicht gesendetes Feld behält seinen Wert.
 curl -X PUT http://localhost:8000/api/dns/cloudflare/accounts/staging \
   -H "Authorization: Bearer YOUR_API_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
-    "config": {
-      "name": "Staging & Testing",
-      "api_token": "new_staging_token"
-    }
+    "name": "Staging & Testing",
+    "api_token": "new_staging_token"
   }'
 
 # Ein Konto löschen

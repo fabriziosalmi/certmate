@@ -3187,6 +3187,11 @@ without them, and a body without the content type answered `500`. This holds on
 every path of the create, the deprecated one and the dashboard's
 `/api/web/settings/accounts` included.
 
+Since API contract **2.96** no value inside `config` may be a JSON object or a
+list, since no field of a DNS account holds one. Such a value is a `400` with
+`code: INVALID_REQUEST` that names it in `fields`, as `config.api_token`, and
+nothing is saved. Before 2.96 it was saved where nothing reads it (#1645).
+
 <!-- request: POST /api/dns/accounts -->
 ```json
 {
@@ -3235,6 +3240,29 @@ the account id has to belong to exactly one provider. An id no provider has is a
 that is not ambiguous, `/api/dns/<provider>/accounts/<account_id>`; every provider
 has an account called `default`, so that one always needs the long form. Neither
 refusal writes anything.
+
+The `PUT` body holds the fields to change at its top level, under the keys the
+create takes inside `config`. A field left out keeps its value, and so does one
+sent as `********`, the mask the settings page shows; `set_as_default`
+(optional) makes the account the provider's default.
+
+<!-- request: PUT /api/dns/cloudflare/accounts/staging -->
+```json
+{
+  "name": "Staging & Testing",
+  "api_token": "new_staging_token"
+}
+```
+
+Since API contract **2.96** a field that holds a JSON object or a list is a `400`
+with `code: INVALID_REQUEST` that names it in `fields`, and nothing is saved; when
+the field is `config`, the message says the fields go at the top level. A body
+that is not a JSON object sent as `application/json` is a `400` too. Both are
+refused before `?check=1` calls the provider. Before 2.96 such a field was saved
+where nothing reads it, with a `200`: `{"config": {"api_token": ...}}`, the body
+[DNS providers](dns-providers.md) showed, left the old token in use (#1645). A
+body that was not a JSON object answered `500`. This holds on the deprecated path
+and on the dashboard's `/api/web/settings/accounts/<account_id>` too.
 
 `DELETE /api/dns/<provider>/accounts/<account_id>` is a `404` when that provider has
 no account with that id, and a `500` only when the settings could not be written.
