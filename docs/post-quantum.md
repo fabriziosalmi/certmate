@@ -21,9 +21,12 @@ it now and decrypts it later with a quantum computer.
   the hybrid group `X25519MLKEM768` (RFC 10024) by default, so a connection made through
   Python's `ssl` module with a default context offers it, as certbot's requests to the CA's
   ACME directory do. The probe that checks whether an endpoint still accepts TLS 1.0 or 1.1
-  does not, by design: those versions have no such group. Every image build checks the
-  default, inside the built image (`scripts/check_hybrid_key_exchange.py`, run by the
-  `build` job in `.github/workflows/ci.yml`).
+  does not, by design: those versions have no such group. For each pull request and each
+  push to `main`, CI builds the image from `requirements.txt` and from
+  `requirements-minimal.txt` and checks the default inside each
+  (`scripts/check_hybrid_key_exchange.py`, in the `test` job of `.github/workflows/ci.yml`).
+  The published images are built from the same commit and Dockerfile by
+  `.github/workflows/docker-multiplatform.yml`, which does not run the check.
 - **Whether it is used depends on the server.** The hybrid group is offered, and the server
   picks. Measured from the 2.60.1 image on 7 November 2026 and again on 4 December 2026:
   `api.cloudflare.com` negotiated `X25519MLKEM768`; `acme-v02.api.letsencrypt.org` did not
@@ -74,7 +77,8 @@ so it is less urgent than key exchange, and it is not yet possible on the public
   example). Under an ML-DSA CA, both signatures the client side contributes are ML-DSA: the
   CA's on the certificate and the device's in the handshake. CertMate does not generate an
   ML-DSA key itself: PKCS#12, the format of the `.pfx` download, refuses one in the
-  cryptography library CertMate uses (50.0.2, and 51.0.1 as well). Every image build runs
+  cryptography version CertMate pins, and a canary test fails the day it accepts one
+  (`tests/test_the_pinned_cryptography_speaks_ml_dsa.py`). CI runs, in each image it builds,
   two mTLS handshakes against an ML-DSA CA, one with an ECDSA client key and one with an
   ML-DSA client key brought by a CSR, CertMate's own code issuing every certificate, each
   with two controls that must refuse (`scripts/check_ml_dsa_client_ca.py`).
