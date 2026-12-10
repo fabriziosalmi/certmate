@@ -2,7 +2,7 @@
 
 `cryptography` is pinned exactly in requirements.txt, and the stack states the
 window it works in: certbot and acme 5.8.0 require `cryptography>=47`, and
-pyopenssl 26.4.0 requires `>=49,<51`. pip enforces that window when the main file
+pyopenssl 26.5.1 requires `>=49,<52`. pip enforces that window when the main file
 is installed, so the pin cannot silently leave it.
 
 The optional storage sets carry their own `cryptography` constraint, and they are
@@ -29,7 +29,7 @@ pytestmark = [pytest.mark.unit]
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGE = 'cryptography'
 
-# Versions the stack does not accept: below the `>=49` pyopenssl 26.4.0 needs, or
+# Versions the stack does not accept: below the `>=49` pyopenssl 26.5.1 needs, or
 # below the `>=47` certbot and acme need. They are what a constraint with a low
 # floor would still let a standalone install pick over time, and what a future
 # change to the window has to make a deliberate edit to.

@@ -532,7 +532,7 @@ pip install -r requirements-aws.txt        # Route53, on top of either
 > than fixed. What holds the stack together is not the plugin versions but
 > certbot, `acme`, `josepy`, the official plugins, `cryptography` and
 > `pyopenssl` agreeing with each other: certbot and `acme` 5.8.0 need
-> `cryptography>=47`, and pyOpenSSL 26.4.0 needs `>=49,<51`. Assembled by hand,
+> `cryptography>=47`, and pyOpenSSL 26.5.1 needs `>=49,<52`. Assembled by hand,
 > one pin lands outside that window; the file CertMate ships is the set that is
 > resolved, built and booted in CI. See SECURITY.md, "Known dependency
 > constraint".

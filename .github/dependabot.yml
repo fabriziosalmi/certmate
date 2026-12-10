@@ -59,7 +59,7 @@ updates:
       # `cryptography` and `pyopenssl` were held here until certbot 5.8.0 (#103):
       # on the old stack a newer cryptography installed cleanly and then killed
       # `certbot --version`. Now certbot/acme 5.8.0 require cryptography>=47 and
-      # pyopenssl 26.4.0 requires >=49,<51, so pip refuses what does not fit,
+      # pyopenssl 26.5.1 requires >=49,<52, so pip refuses what does not fit,
       # and the image build runs `certbot --version`. A bump is tested instead of
       # held; it still needs the lock regenerated, like every exact pin.
       - dependency-name: "dns-lexicon"

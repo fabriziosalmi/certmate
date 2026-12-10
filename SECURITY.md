@@ -206,15 +206,17 @@ startup log until an operator confirms or revokes each one.
 ## Known dependency constraint
 
 **Status: resolved by the certbot 5.8 stack (#103).** CertMate now pins
-`certbot==5.8.0`, `acme==5.8.0`, `josepy==2.2.0`, `cryptography==50.0.2` and
-`pyopenssl==26.4.0`. certbot and acme 5.8.0 require `cryptography>=47`, and
-pyOpenSSL 26.4.0 requires `>=49,<51`, so pip refuses a pin outside that window.
-None of the four advisories below applies to `cryptography` 50.0.2: measured
+`certbot==5.8.0`, `acme==5.8.0`, `josepy==2.2.0`, `cryptography==51.0.1` and
+`pyopenssl==26.5.1`. certbot and acme 5.8.0 require `cryptography>=47`, and
+pyOpenSSL 26.5.1 requires `>=49,<52`, so pip refuses a pin outside that window.
+None of the four advisories below applies to `cryptography` 51.0.1: measured
 with `pip-audit` against the installed set, `46.0.7` carried four advisories
-and `50.0.2` carries none. The text below stays as the record of why the pins were
-held for as long as they were, and as the assessment of what was reachable in
-the meantime; an advisory against `cryptography` that is not listed here has
-not been assessed, and should be treated as new.
+and `50.0.2` none, and for `51.0.1` OSV, GitHub's advisory database and the
+advisories pyca/cryptography publishes in its repository list none. The text
+below stays as the record of why the pins were held for as long as they were,
+and as the assessment of what was reachable in the meantime; an advisory
+against `cryptography` that is not listed here has not been assessed, and
+should be treated as new.
 
 Until that migration, CertMate pinned `cryptography==46.0.7` and
 `pyopenssl==26.0.0`. Every version that would clear the advisories below

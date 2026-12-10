@@ -44,7 +44,7 @@ HELD = {
     # `pyopenssl` and `cryptography` were held here until certbot 5.8.0 (#103).
     # The hold existed because a newer cryptography installed cleanly on the old
     # stack and then killed `certbot --version`; with certbot/acme 5.8.0 requiring
-    # cryptography>=47 and pyopenssl 26.4.0 requiring >=49,<51, pip refuses what
+    # cryptography>=47 and pyopenssl 26.5.1 requiring >=49,<52, pip refuses what
     # does not fit and the image build runs `certbot --version`. A hold whose
     # reason has gone is the same drift the original one was written to stop.
     "dns-lexicon": "dns-lexicon",

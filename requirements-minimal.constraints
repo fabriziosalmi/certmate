@@ -27,7 +27,7 @@ click==8.5.0
 cloudflare==5.8.0
 configargparse==1.8.0
 configobj==5.0.9
-cryptography==50.0.2
+cryptography==51.0.1
 distro==1.9.0
 dns-lexicon==3.25.1
 dnspython==2.9.2
@@ -51,7 +51,7 @@ parsedatetime==2.6
 pycparser==3.0
 pydantic==2.13.5
 pydantic-core==2.46.5
-pyopenssl==26.4.0
+pyopenssl==26.5.1
 pyotp==2.10.0
 pyrfc3339==2.1.0
 python-dotenv==1.2.4

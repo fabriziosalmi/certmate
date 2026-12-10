@@ -490,15 +490,25 @@ def _recognised_instant(value):
 
 
 def _parse_certificate(content):
-    """An x509 certificate from PEM bytes or text, or None when it is not one."""
+    """An x509 certificate from PEM bytes or text, or None when it is not one.
+
+    Its extensions are read here too. cryptography reads them when they are
+    first asked for, and from 51 refuses what RFC 5280 forbids, such as a
+    subjectAltName that names nothing: a certificate imported before 51 still
+    loads, then raises when its names are asked for, and a scope check that
+    meets that raise answers 500 where it would refuse. Read here, such a
+    certificate is unreadable as a whole, as one that does not load.
+    """
     if not content:
         return None
     if isinstance(content, str):
         content = content.encode()
     try:
-        return x509.load_pem_x509_certificate(content)
+        certificate = x509.load_pem_x509_certificate(content)
+        _ = certificate.extensions
     except ValueError:
         return None
+    return certificate
 
 
 def _held_fingerprint(path):
