@@ -273,7 +273,7 @@ CertMate is licensed under the MIT License. See LICENSE file in the repository.
 
 ---
 
-**Current Version**: 2.64.0
+**Current Version**: 2.64.1
 
 <div align="center">
 

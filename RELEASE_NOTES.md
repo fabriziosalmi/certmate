@@ -4,6 +4,10 @@ One file per release, in [docs/releases/](docs/releases/). This page is
 generated from them by `scripts/build_release_index.py`; edit the release file,
 not this list.
 
+## v2.64.1 (the image installs SQLAlchemy 2.1.10, Authlib 1.9.11 and cryptography 51.0.1 with OpenSSL 4.1.1, and the pages run Alpine 3.17.6, for the security fixes in each)
+
+[Read the notes](docs/releases/v2.64.1.md)
+
 ## v2.64.0 (the API answers 400 for a body it cannot read or a key it does not read, where it answered 500 or saved it unread, and a settings save no longer holds every request while its backup is built)
 
 [Read the notes](docs/releases/v2.64.0.md)
