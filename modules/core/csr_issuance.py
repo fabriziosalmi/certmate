@@ -96,7 +96,15 @@ def read_csr(csr_pem):
         raise CSRError(
             'The CSR signature does not verify against its own public key')
 
-    if not csr_domains(csr):
+    try:
+        domains = csr_domains(csr)
+    except ValueError:
+        # cryptography reads the extensions when they are first asked for, and
+        # refuses what RFC 5280 forbids, such as a subjectAltName that names nothing.
+        raise CSRError(
+            'The CSR has an extension that cannot be read, such as a '
+            'subjectAltName that names nothing') from None
+    if not domains:
         raise CSRError(
             'The CSR names no domains: it has neither a Common Name nor a '
             'subjectAltName extension')

@@ -4,10 +4,37 @@ Provides an interface for executing shell commands, enabling easier testing and 
 """
 
 import logging
+import os
 import subprocess
 from typing import List, Optional
 
 logger = logging.getLogger(__name__)
+
+# certbot and acme import cryptography's DSA classes, and cryptography 51
+# deprecated DSA: every certbot run starts by printing that deprecation on
+# stderr, before anything certbot itself has to say. CertMate reads that stderr
+# as certbot's answer (the failure an operator sees, the version /health
+# reports), so a certbot child is told to ignore that one warning, and only it.
+CERTBOT_WARNING_FILTERS = ('ignore:DSA is deprecated',)
+
+
+def certbot_environment(env=None) -> dict[str, str]:
+    """*env* (this process's environment when None) for a certbot child.
+
+    The filters go last, after the operator's own PYTHONWARNINGS, which are
+    kept: the last filter that matches wins, so even an ``error`` the operator
+    set cannot turn that one deprecation into a certbot crash.
+    """
+    env = dict(os.environ if env is None else env)
+    filters = [f for f in env.get('PYTHONWARNINGS', '').split(',')
+               if f and f not in CERTBOT_WARNING_FILTERS]
+    env['PYTHONWARNINGS'] = ','.join([*filters, *CERTBOT_WARNING_FILTERS])
+    return env
+
+
+def _is_certbot(cmd) -> bool:
+    return bool(cmd) and os.path.basename(str(cmd[0])) == 'certbot'
+
 
 # The flags whose next argument is a credential or an address; one list, used
 # by every log line that prints a command. CertMate no longer puts the EAB pair
@@ -59,6 +86,8 @@ class ShellExecutor:
         Returns:
             subprocess.CompletedProcess instance
         """
+        if _is_certbot(cmd):
+            kwargs['env'] = certbot_environment(kwargs.get('env'))
         try:
             logger.debug(f"Executing command: {' '.join(redact_command(cmd))}")
             return subprocess.run(

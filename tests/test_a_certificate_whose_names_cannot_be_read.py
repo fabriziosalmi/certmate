@@ -8,11 +8,17 @@ neither a certificate nor a record names anything, the scope cannot be
 confirmed, and a scoped key is refused rather than checked against the one
 name the request carries.
 """
+import datetime
 import json
 import os
 import secrets
 
 import pytest
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.serialization import Encoding
+from cryptography.x509.oid import ExtensionOID, NameOID
 
 from tests.contract_world import write_certificate
 
@@ -25,10 +31,30 @@ ARCHIVED = 'archived.team.example'  # only archive/, newest generation names the
 BLANK = 'blank.team.example'        # nothing readable, no record
 RECORDED = 'recorded.team.example'  # nothing readable, a record that lists no other name
 FINE = 'fine.team.example'          # served copy torn, live/ names only the scope
+NAMELESS = 'nameless.team.example'  # its subjectAltName names nothing, no record
+NAMED = 'named.team.example'        # its subjectAltName names nothing, a record names it
 
 
 def _torn(directory):
     (directory / 'cert.pem').write_bytes(b'-----BEGIN CERTIFICATE-----\ntorn')
+
+
+def _names_nothing(directory, name):
+    """A served copy whose subjectAltName names nothing, as RFC 5280 forbids.
+
+    cryptography 50 read it as naming nothing; 51 loads it and raises when its
+    extensions are first read. CertMate imported such a certificate before 51.
+    """
+    key = ec.generate_private_key(ec.SECP256R1())
+    subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, name)])
+    now = datetime.datetime.now(datetime.UTC)
+    certificate = (x509.CertificateBuilder().subject_name(subject).issuer_name(subject)
+                   .public_key(key.public_key()).serial_number(x509.random_serial_number())
+                   .not_valid_before(now).not_valid_after(now + datetime.timedelta(days=30))
+                   .add_extension(x509.UnrecognizedExtension(ExtensionOID.SUBJECT_ALTERNATIVE_NAME, b'\x30\x00'),
+                                  critical=False)
+                   .sign(key, hashes.SHA256()))
+    (directory / 'cert.pem').write_bytes(certificate.public_bytes(Encoding.PEM))
 
 
 @pytest.fixture(scope='module')
@@ -73,6 +99,14 @@ def instance(tmp_path_factory):
         _torn(certs / RECORDED)
         (certs / RECORDED / 'metadata.json').write_text(
             json.dumps({'domain': RECORDED, 'san_domains': []}), encoding='utf-8')
+
+        write_certificate(certs / NAMELESS, NAMELESS)
+        _names_nothing(certs / NAMELESS, NAMELESS)
+
+        write_certificate(certs / NAMED, NAMED)
+        _names_nothing(certs / NAMED, NAMED)
+        (certs / NAMED / 'metadata.json').write_text(
+            json.dumps({'domain': NAMED, 'san_domains': []}), encoding='utf-8')
 
         ok, key = container.managers['auth'].create_api_key(
             'tenant', role='operator', allowed_domains=SCOPE)
@@ -119,6 +153,27 @@ def test_the_names_come_from_where_they_survive(instance):
     assert certificates.names_covered('absent.team.example') == ['absent.team.example']
     with pytest.raises(CertificateNamesUnknown):
         certificates.names_covered(BLANK)
+
+
+def test_a_certificate_cryptography_cannot_read_is_refused_and_does_not_break_the_list(instance):
+    """cryptography 51 raises on a subjectAltName that names nothing when the
+    extensions are first read. Measured on the image before CertMate read
+    them with the certificate: the scoped key's whole list and its request
+    for that certificate were 500s. Read with it, such a certificate is
+    unreadable as a whole: refused without a record, the record's names with one."""
+    client, tenant, _admin, container = instance
+    from modules.core.certificates import CertificateNamesUnknown
+    certificates = container.managers['certificates']
+    with pytest.raises(CertificateNamesUnknown):
+        certificates.names_covered(NAMELESS)
+    assert certificates.names_covered(NAMED) == [NAMED]
+
+    listing = client.get('/api/certificates', headers=tenant)
+    assert listing.status_code == 200, listing.get_data(as_text=True)
+    listed = {c['domain'] for c in listing.get_json()}
+    assert NAMELESS not in listed and NAMED in listed
+    assert _status(instance, NAMELESS) == 403
+    assert _status(instance, NAMED) not in (403, 500)
 
 
 def test_an_empty_directory_is_not_a_certificate(instance):

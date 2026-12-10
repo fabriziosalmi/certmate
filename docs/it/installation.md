@@ -1,6 +1,6 @@
 # Guida all'installazione
 
-<!-- CERTMATE-TRANSLATED-FROM 940ad809d879176f -->
+<!-- CERTMATE-TRANSLATED-FROM a6a50d596ee85b93 -->
 
 Questa guida illustra tutti i metodi di installazione e deploy di CertMate.
 
@@ -539,7 +539,7 @@ pip install -r requirements-aws.txt        # Route53, sopra uno dei due
 > rimosso anziché aggiornato. A tenere insieme lo stack non sono le versioni dei
 > plugin ma il fatto che certbot, `acme`, `josepy`, i plugin ufficiali,
 > `cryptography` e `pyopenssl` combacino tra loro: certbot e `acme` 5.8.0
-> richiedono `cryptography>=47`, e pyOpenSSL 26.4.0 richiede `>=49,<51`.
+> richiedono `cryptography>=47`, e pyOpenSSL 26.5.1 richiede `>=49,<52`.
 > Assemblato a mano, un pin finisce fuori da quella finestra; il file fornito da
 > CertMate è l'insieme risolto, costruito e avviato in CI. Vedi SECURITY.md,
 > "Known dependency constraint".

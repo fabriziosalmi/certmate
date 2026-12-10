@@ -32,7 +32,7 @@ import pytest
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, rsa
-from cryptography.x509.oid import NameOID
+from cryptography.x509.oid import ExtensionOID, NameOID
 
 from modules.core.certificates import (
     CertificateManager, _private_key_present, _usable,
@@ -97,6 +97,19 @@ def test_what_is_not_a_usable_csr(bad, message):
 def test_a_csr_naming_nothing_is_refused():
     with pytest.raises(CSRError, match='names no domains'):
         read_csr(_csr(common_name=None, sans=()))
+
+
+def test_a_csr_whose_subject_alt_name_names_nothing_is_refused_as_a_csr():
+    """RFC 5280 forbids a subjectAltName with no name in it. cryptography 51
+    raises when such an extension is first read, and that raise reached the
+    API as a bare ValueError carrying the ASN.1 parser's own text."""
+    csr = (x509.CertificateSigningRequestBuilder()
+           .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, 'api.example.com')]))
+           .add_extension(x509.UnrecognizedExtension(ExtensionOID.SUBJECT_ALTERNATIVE_NAME, b'\x30\x00'),
+                          critical=False)
+           .sign(ec.generate_private_key(ec.SECP256R1()), hashes.SHA256()))
+    with pytest.raises(CSRError, match='names nothing'):
+        read_csr(csr.public_bytes(serialization.Encoding.PEM))
 
 
 def test_a_csr_whose_signature_does_not_verify_is_refused():

@@ -883,13 +883,21 @@ def _csr_for(value, identifiers):
     if refusal:
         raise AcmeProblem('badCSR', refusal)
     try:
-        san = csr.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
+        names = list(csr.extensions.get_extension_for_class(x509.SubjectAlternativeName).value)
     except x509.ExtensionNotFound:
-        san = x509.SubjectAlternativeName([])
-    if any(not isinstance(general, (x509.DNSName, x509.IPAddress)) for general in san):
+        # Not an empty SubjectAlternativeName: cryptography 51 refuses to build one.
+        # The host is then in the Common Name, read below.
+        names = []
+    except ValueError:
+        # cryptography reads the extensions when they are first asked for, and
+        # refuses what RFC 5280 forbids, such as a subjectAltName that names nothing.
+        raise AcmeProblem('badCSR', 'The CSR has an extension that cannot be read, '
+                          'such as a subjectAltName that names nothing') from None
+    if any(not isinstance(general, (x509.DNSName, x509.IPAddress)) for general in names):
         raise AcmeProblem('badCSR', 'The CSR may name DNS names and IP addresses only')
-    asked = {('dns', name.lower().rstrip('.')) for name in san.get_values_for_type(x509.DNSName)}
-    asked.update(('ip', str(address)) for address in san.get_values_for_type(x509.IPAddress))
+    asked = {('dns', general.value.lower().rstrip('.')) for general in names
+             if isinstance(general, x509.DNSName)}
+    asked.update(('ip', str(general.value)) for general in names if isinstance(general, x509.IPAddress))
     for common in csr.subject.get_attributes_for_oid(x509.oid.NameOID.COMMON_NAME):
         # A client may repeat an address in the Common Name, as text.
         try:
