@@ -8,11 +8,11 @@ import os
 import re
 import sys
 import shlex
-import subprocess
 from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import Dict, Any, Optional
 
+from .shell import ShellExecutor
 from .utils import (
     create_cloudflare_config, create_azure_config, create_google_config,
     create_powerdns_config, create_digitalocean_config, create_linode_config,
@@ -55,12 +55,14 @@ def check_certbot_plugin_installed(plugin_name: str) -> bool:
 
     List plugins without preparing them: --prepare initializes every plugin,
     so an unrelated provider's missing credentials can hide this one.
+
+    Through ShellExecutor, as every certbot call: certbot then gets the
+    environment the others get. Run directly, under cryptography 51 and an
+    operator's PYTHONWARNINGS=error, certbot failed on the DSA deprecation
+    before listing anything, and an installed plugin read as missing.
     """
     try:
-        result = subprocess.run(
-            ['certbot', 'plugins'],
-            capture_output=True, text=True, timeout=30,
-        )
+        result = ShellExecutor().run(['certbot', 'plugins'], timeout=30)
         return result.returncode == 0 and any(
             line.strip() == f'* {plugin_name}' for line in result.stdout.splitlines())
     except Exception:

@@ -30,6 +30,7 @@ import socket
 import subprocess
 import tempfile
 import threading
+from importlib.metadata import entry_points
 from pathlib import Path
 from unittest import mock
 
@@ -206,6 +207,11 @@ class Certbot:
         return gate
 
     def run(self, cmd, **kwargs):
+        if list(cmd[1:]) == ['plugins']:
+            # The issuance preflight asks which plugins are installed. A listing, not a run:
+            # answered as certbot answers it, and not recorded, so a failure or a hold queued
+            # for the issuance is not spent on it and the issuance stays the first command.
+            return subprocess.CompletedProcess(cmd, 0, _plugin_list(), '')
         issuing = any(word in cmd for word in ('certonly', 'renew'))
         with self._lock:
             self.commands.append(list(cmd))
@@ -234,6 +240,13 @@ class Certbot:
             return
         names = [cmd[i + 1] for i, word in enumerate(cmd[:-1]) if word == '-d'] or [name]
         write_certificate(Path(config_dir) / 'live' / name, name, names[1:], self._ca)
+
+
+def _plugin_list():
+    """What `certbot plugins` prints, as far as CertMate reads it: a `* <name>` line for each
+    plugin installed here, from the entry points certbot finds its plugins through."""
+    return ''.join(f'* {name}\n' for name in sorted({point.name for point in
+                                                      entry_points(group='certbot.plugins')}))
 
 
 def readers_done(container):
