@@ -4,4 +4,4 @@
 # installs is verified. 2.20.9 is what the previous range (>=2.17,<2.21) installed.
 # 2.22 requires Python 3.13: the publish job runs 3.13, and this file's lock is resolved
 # for the Python that job names, not the image's 3.12.
-ansible-core==2.22.0
+ansible-core==2.22.1
