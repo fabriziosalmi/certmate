@@ -25,6 +25,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from modules.core.certificates import CertificateManager
+from modules.core.dns_strategies import check_certbot_plugin_installed
 from modules.core.shell import CERTBOT_WARNING_FILTERS, ShellExecutor, certbot_environment
 
 pytestmark = [pytest.mark.unit]
@@ -87,6 +88,20 @@ def test_every_certbot_child_is_given_the_filter(tmp_path, monkeypatch, environm
     env = {**os.environ, 'CERTMATE_MARK': 'given'} if environment == 'given' else None
     result = ShellExecutor().run([str(fake)], env=env)
     assert result.stdout.strip().split('|') == [','.join(CERTBOT_WARNING_FILTERS), environment]
+
+
+def test_the_issuance_preflight_reads_certbots_plugin_list_under_an_operators_error_filter(
+        tmp_path, monkeypatch):
+    """The preflight asks `certbot plugins`, from PATH, whether the provider's plugin is there.
+
+    Run outside ShellExecutor, certbot failed on the deprecation before listing anything, and
+    an issuance through an installed plugin was refused as "plugin not installed".
+    """
+    _fake_certbot(tmp_path, 'print("* dns-cloudflare")\n')
+    monkeypatch.setenv('PATH', f'{tmp_path}{os.pathsep}{os.environ["PATH"]}')
+    monkeypatch.setenv('PYTHONWARNINGS', 'error')
+    assert check_certbot_plugin_installed('dns-cloudflare')
+    assert not check_certbot_plugin_installed('dns-route53')
 
 
 def test_a_child_that_is_not_certbot_gets_the_environment_it_was_given():
