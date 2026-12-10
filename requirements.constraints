@@ -19,13 +19,13 @@ attrs==26.1.0
 authlib==1.9.6
 azure-common==1.1.28
 azure-core==1.41.0
-azure-identity==1.27.0
+azure-identity==1.27.1
 azure-mgmt-core==1.6.0
 azure-mgmt-dns==9.0.0
 bcrypt==5.0.0
 beautifulsoup4==4.15.0
 blinker==1.9.0
-boto3==1.44.13
+boto3==1.44.17
 botocore==1.44.20
 certbot==5.8.0
 certbot-dns-arvancloud==0.1.0
