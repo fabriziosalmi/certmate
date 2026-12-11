@@ -203,6 +203,16 @@ that does not have the two clients installed editable from the checkout
 while the release installed 51.0.1 (2026-12-10). The refusal names each difference and, where
 installing or uninstalling settles it, prints the commands that align the venv.
 
+### What the release pushes
+
+`scripts/release.sh` runs gitleaks on every commit it is about to push: the release branch
+`prepare` pushes, and the website branch `publish` pushes. A finding stops that push, and
+gitleaks prints the rule, the file and the commit with the secret redacted. `prepare` refuses to
+start without gitleaks (`brew install gitleaks`), before its gates rather than after them.
+gitleaks reports "no leaks found" for a range that holds no commit, so the range is resolved
+with git first and must hold one. The v2.64.2 release branch was scanned only after the script
+had pushed it (2026-12-11).
+
 ### Version strings
 
 Don't add one by hand. Every user-facing copy of the version is bumped by
