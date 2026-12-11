@@ -1,6 +1,6 @@
 # Documentazione CertMate
 
-<!-- CERTMATE-TRANSLATED-FROM b6db01be2d3ce5b9 -->
+<!-- CERTMATE-TRANSLATED-FROM 891b310373f02837 -->
 
 Benvenuto nella documentazione di CertMate. Questa cartella contiene guide complete per tutte le funzionalità.
 
@@ -263,7 +263,7 @@ CertMate è distribuito sotto licenza MIT. Vedere il file LICENSE nel repository
 
 ---
 
-**Versione corrente**: 2.64.1
+**Versione corrente**: 2.64.2
 
 <div align="center">
 
