@@ -1,0 +1,42 @@
+cff-version: 1.2.0
+type: software
+message: "If you use CertMate in research, benchmarks, or production documentation, please cite it as below."
+title: "CertMate"
+abstract: "Self-hosted control plane for TLS certificates, ready for 47-day certificates: issue, renew, discover, inventory and deploy them, and serve ACME for internal names and IPv4 addresses"
+authors:
+  - family-names: "Salmi"
+    given-names: "Fabrizio"
+    alias: "fabriziosalmi"
+repository-code: "https://github.com/fabriziosalmi/certmate"
+url: "https://www.certmate.org/"
+license: "MIT"
+version: "2.64.1"
+date-released: "2026-12-10"
+keywords:
+  - ssl-certificates
+  - ssl-management
+  - automation
+  - certificate-management
+  - certificate-renewal
+  - certificate-revocation-lists
+  - certification-authority
+  - private-ca
+  - tls-certificates
+  - acme
+  - docker
+  - lets-encrypt
+  - mtls
+  - nis2
+  - certificate-discovery
+  - certificate-lifecycle-management
+  - certificate-inventory
+  - acme-server
+  - ip-certificates
+  - short-lived-certificates
+  - python
+  - tls
+  - pki
+  - cybersecurity
+  - security-tooling
+  - devops
+  - open-source

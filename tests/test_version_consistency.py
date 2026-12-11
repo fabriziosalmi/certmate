@@ -190,6 +190,63 @@ def test_security_policy_names_the_current_minor_line():
     )
 
 
+def test_the_citation_names_the_current_release():
+    """CITATION.cff is what GitHub's "Cite this repository" link reads. A
+    citation that names the previous release points a reader at code that is
+    not the code they ran. scripts/release.sh bumps it."""
+    import datetime
+
+    import yaml
+
+    cff = yaml.safe_load((REPO_ROOT / "CITATION.cff").read_text(encoding="utf-8"))
+    assert cff["version"] == __version__, (
+        f"CITATION.cff cites version {cff['version']!r} but modules.__version__ "
+        f"is {__version__!r}. scripts/release.sh bumps this file."
+    )
+    released = datetime.date.fromisoformat(str(cff["date-released"]))
+    assert released <= datetime.datetime.now(datetime.UTC).date(), (
+        f"CITATION.cff says {__version__} was released on {released}, a day "
+        "that has not come yet."
+    )
+    licence = (REPO_ROOT / "LICENSE").read_text(encoding="utf-8").splitlines()[0]
+    assert (cff["license"], licence) == ("MIT", "MIT License"), (cff["license"], licence)
+
+
+def test_the_release_moves_the_citation_and_commits_it(tmp_path):
+    """Run the bump block of scripts/release.sh, as `prepare` runs it, on a copy
+    of the files it edits, and read what it did to CITATION.cff: the version and
+    the release day move, and no other line does."""
+    import datetime
+    import subprocess
+    import sys
+
+    script = (REPO_ROOT / "scripts" / "release.sh").read_text(encoding="utf-8")
+    block = re.search(r'"\$PY" - "\$version" <<\'PY\'\n(.*?)\nPY\n', script, re.S)
+    assert block, "scripts/release.sh no longer has its version bump block"
+    edited = ["modules/__init__.py", "package.json", "package-lock.json",
+              "README.dockerhub.md", "SECURITY.md", "deploy/docker-compose.yml",
+              "charts/certmate/Chart.yaml", "CITATION.cff",
+              *(str(page.relative_to(REPO_ROOT)) for page in DOCS_LANDING_PAGES)]
+    for name in edited:
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_bytes((REPO_ROOT / name).read_bytes())
+
+    done = subprocess.run([sys.executable, "-", "9.8.7"], input=block.group(1),
+                          cwd=tmp_path, capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stderr
+
+    today = datetime.datetime.now(datetime.UTC).date().isoformat()
+    before = (REPO_ROOT / "CITATION.cff").read_text(encoding="utf-8").splitlines()
+    expected = ['version: "9.8.7"' if line.startswith("version:")
+                else f'date-released: "{today}"' if line.startswith("date-released:")
+                else line for line in before]
+    assert (tmp_path / "CITATION.cff").read_text(encoding="utf-8").splitlines() == expected
+
+    git_add = next(line for line in script.splitlines()
+                   if line.strip().startswith("git add ") and "modules/__init__.py" in line)
+    assert "CITATION.cff" in git_add.split(), "the release commit leaves CITATION.cff out"
+
+
 # The clients version independently of the app (their own `clients-v*` tags and
 # their own PyPI packages), so they are NOT compared to modules.__version__ —
 # only to themselves.
