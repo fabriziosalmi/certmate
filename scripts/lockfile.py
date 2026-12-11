@@ -25,6 +25,14 @@ Modes, all pure functions over text so they are testable without pip:
             installs (an exact pin by the same version, a range by a version
             inside it); every pin in the lock hashed; the constraints file
             equal to the lock
+    installed
+            the interpreter running this installs every pin of the locks it
+            is given, at that version, nothing they do not pin but the tools
+            of a --tools lock, and each --editable directory editable from
+            there; scripts/release.sh asks it before the gates run in the
+            checkout's venv. It reads what is installed from that
+            interpreter's metadata; the comparison is a pure function, like
+            the others
 
 `check` is the one that matters day to day. Installing from a lock means a
 Dependabot bump to `requirements.txt` has **no effect** until the lock is
@@ -41,9 +49,14 @@ who needs it is looking):
 from __future__ import annotations
 
 import argparse
+import json
+import os
 import pathlib
 import re
 import sys
+import urllib.parse
+import urllib.request
+from typing import TYPE_CHECKING
 
 # A pinned line in a requirements file: `name==version`, before any comment.
 # Deliberately narrower than PEP 508: anything with a marker, an extra or a
@@ -296,6 +309,194 @@ def check_constraints(lock: pathlib.Path, constraints: pathlib.Path) -> list[str
             f'(first differences: {differ[:3]}) — regenerate']
 
 
+# --- installed: the venv the gates run in ---------------------------------
+#
+# scripts/release.sh runs its gates with the checkout's venv, and nothing in it
+# installs into that venv. On 2026-12-10 the first `prepare` of v2.64.1 ran on
+# cryptography 50.0.2, pyOpenSSL 26.4.0, SQLAlchemy 2.1.8, Authlib 1.9.5 and
+# msal 1.39.0, while the locks it was releasing pinned 51.0.1, 26.5.1, 2.1.10,
+# 1.9.11 and 1.40.0. It was noticed because three tests failed. A stale package
+# that breaks no test lets every gate pass on a set the image does not install.
+
+# Only the type checker reads these two. Outside TYPE_CHECKING they would be evaluated
+# when the module loads, and `X | None` fails there on Python 3.9: `make lock` runs
+# this file with the python3 on PATH, which can be macOS's own 3.9. Annotations are not
+# evaluated (`from __future__ import annotations`), so they can name them.
+if TYPE_CHECKING:
+    # What an installed distribution is: its version, and the directory an editable
+    # install reads its code from (None for any other install).
+    Installed = dict[str, tuple[str, pathlib.Path | None]]
+    # What a lock pins: name -> (version, the lock that pins it).
+    Pinned = dict[str, tuple[str, str]]
+
+
+def same_version(installed: str, pinned: str) -> bool:
+    """Whether two version strings name one release, by PEP 440 when `packaging`
+    is there: a wheel may declare 2024.01.0 where the lock writes 2024.1.0."""
+    if installed == pinned:
+        return True
+    try:
+        from packaging.version import InvalidVersion, Version
+    except ImportError:
+        return False
+    try:
+        return Version(installed) == Version(pinned)
+    except InvalidVersion:
+        return False
+
+
+def lock_pins(locks: list[pathlib.Path]) -> tuple[Pinned, list[str]]:
+    """`name -> (version, lock)` over several locks, and where two of them disagree.
+
+    One venv holds one version of a package, so two locks that pin it
+    differently cannot both be met: that is reported, never settled by order."""
+    pinned: Pinned = {}
+    conflicts = []
+    for lock in locks:
+        for name, version in read_pins(lock.read_text(encoding='utf-8')).items():
+            held = pinned.setdefault(name, (version, lock.name))
+            if held[0] != version:
+                conflicts.append(f'{held[1]} pins {name} {held[0]} and {lock.name} pins it {version}: '
+                                 f'one venv cannot install both')
+    return pinned, conflicts
+
+
+def editable_path(direct_url: str | None) -> pathlib.Path | None:
+    """The directory an editable install reads its code from, from the text of its
+    direct_url.json (PEP 610), or None when the install is not editable."""
+    try:
+        record = json.loads(direct_url or '{}')
+    except ValueError:
+        return None
+    if not isinstance(record, dict) or not isinstance(record.get('dir_info'), dict):
+        return None
+    url = urllib.parse.urlparse(str(record.get('url', '')))
+    if not record['dir_info'].get('editable') or url.scheme != 'file':
+        return None
+    return pathlib.Path(urllib.request.url2pathname(url.path)).resolve()
+
+
+def installed_distributions() -> tuple[Installed, list[str]]:
+    """What the interpreter running this has installed, and the records it cannot
+    tell apart: one name installed twice, or a record with no name.
+
+    The same record seen twice, through a directory that is twice on sys.path
+    (under two spellings too, such as lib and its lib64 link), is one install.
+    Two records of one name are two installs, and which of them an import finds
+    depends on the order of sys.path."""
+    from importlib import metadata
+    found: Installed = {}
+    seen: dict[str, tuple[str, str]] = {}
+    problems = []
+    for dist in metadata.distributions():
+        raw = dist.metadata.get('Name')
+        if not raw:
+            problems.append(f'a distribution in {dist.locate_file("")} has no name in its metadata')
+            continue
+        name = normalize(raw)
+        record = (dist.version, str(pathlib.Path(str(dist.locate_file(''))).resolve()))
+        if seen.setdefault(name, record) != record:
+            problems.append(f'{name} is installed twice: {seen[name][0]} in {seen[name][1]} '
+                            f'and {record[0]} in {record[1]}')
+            continue
+        found[name] = (dist.version, editable_path(dist.read_text('direct_url.json')))
+    return found, problems
+
+
+def _pinned_difference(name: str, version: str, lock: str,
+                       installed: tuple[str, pathlib.Path | None] | None) -> tuple[str, str] | None:
+    if installed is None:
+        return 'missing', f'{name} is not installed; {lock} pins {version}'
+    if not same_version(installed[0], version):
+        return 'version', f'{name} {installed[0]} is installed; {lock} pins {version}'
+    if installed[1] is not None:
+        return 'stray', f'{name} {version} is installed editable from {installed[1]}; {lock} pins the release'
+    return None
+
+
+def installed_differences(installed: Installed, pinned: Pinned, tools: Pinned,
+                          editables: dict[str, pathlib.Path]) -> list[tuple[str, str, str]]:
+    """Each way the installed set differs from the locks, as `(kind, name, message)`.
+
+    pinned    every one installed at that version, and not editable
+    tools     each one absent, or installed at that version (pip and wheel: a
+              venv uv made has neither, and no gate runs them); a name that
+              `pinned` also holds is judged by `pinned` (packaging: the test
+              lock pins it above the tools' lock, and is installed after it)
+    editables the checkout's directories, each installed editable from there
+
+    Anything else installed is a difference too: a package no lock pins is
+    importable by every test and loaded by pytest if it is a plugin, and the
+    image does not have it. The kinds say how to align: `missing` and `version`
+    by installing the locks, `tool` by installing the tools' lock, `stray` by
+    uninstalling it, `editable` by installing the directory editable."""
+    found = []
+    for name, (version, lock) in sorted(pinned.items()):
+        difference = _pinned_difference(name, version, lock, installed.get(name))
+        if difference:
+            found.append((difference[0], name, difference[1]))
+    from_the_checkout = set()
+    for shown, directory in editables.items():
+        names = {name for name, (_, path) in installed.items() if path == directory}
+        if not names:
+            found.append(('editable', shown, f'nothing is installed editable from {shown}'))
+        from_the_checkout |= names
+    for name, (version, path) in sorted(installed.items()):
+        if name in pinned or name in from_the_checkout:
+            continue
+        if name in tools and path is None:
+            if not same_version(version, tools[name][0]):
+                found.append(('tool', name, f'{name} {version} is installed; {tools[name][1]} pins {tools[name][0]}'))
+            continue
+        where = f' editable from {path}' if path else ''
+        found.append(('stray', name, f'{name} {version} is installed{where}, and no lock pins it'))
+    return found
+
+
+def align_commands(differences: list[tuple[str, str, str]], python: str, locks: list[str],
+                   tools: list[str], editables: list[str]) -> list[str]:
+    """The commands that make the venv match, in the order they must run: the
+    tools' lock before the locks, because it pins packaging below the test lock."""
+    kinds = {kind for kind, _, _ in differences}
+    strays = sorted(name for kind, name, _ in differences if kind == 'stray')
+    commands = []
+    if strays:
+        commands.append(f'uv pip uninstall --python {python} ' + ' '.join(strays))
+    if 'tool' in kinds:
+        commands.append(f'uv pip install --python {python} --require-hashes '
+                        + ' '.join(f'-r {lock}' for lock in tools))
+    if kinds & {'tool', 'missing', 'version', 'stray'}:
+        commands.append(f'uv pip install --python {python} --require-hashes '
+                        + ' '.join(f'-r {lock}' for lock in locks))
+    if 'editable' in kinds:
+        commands.append(f'uv pip install --python {python} --no-deps --no-build-isolation '
+                        + ' '.join(f'-e {directory}' for directory in editables))
+    return commands
+
+
+def _installed(locks: list[str], tools: list[str], editables: list[str]) -> int:
+    pinned, conflicts = lock_pins([pathlib.Path(lock) for lock in locks])
+    tool_pins, tool_conflicts = lock_pins([pathlib.Path(lock) for lock in tools])
+    installed, unreadable = installed_distributions()
+    differences = installed_differences(
+        installed, pinned, tool_pins, {directory: pathlib.Path(directory).resolve() for directory in editables})
+    python = os.path.relpath(sys.executable)
+    python = sys.executable if python.startswith('..') else python
+    problems = conflicts + tool_conflicts + unreadable + [message for _, _, message in differences]
+    if not problems:
+        print(f'{python} installs what {", ".join(locks)} pin, and nothing else')
+        return 0
+    print(f'{python} does not install what {", ".join(locks)} pin:', file=sys.stderr)
+    for problem in problems:
+        print(f'  {problem}', file=sys.stderr)
+    commands = align_commands(differences, python, locks, tools, editables)
+    if commands and not (conflicts or tool_conflicts or unreadable):
+        print('To align it:', file=sys.stderr)
+        for command in commands:
+            print(f'  {command}', file=sys.stderr)
+    return 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest='mode', required=True)
@@ -312,7 +513,18 @@ def main(argv: list[str] | None = None) -> int:
                          help='requirements.txt:requirements.lock pairs; a lock with a '
                               '.constraints file beside it is checked against it')
 
+    installed = sub.add_parser('installed')
+    installed.add_argument('locks', nargs='+',
+                           help='locks whose every pin the interpreter running this installs, at that version')
+    installed.add_argument('--tools', action='append', default=[],
+                           help='a lock of tools that may be absent, and are at its version when installed')
+    installed.add_argument('--editable', action='append', default=[],
+                           help="a directory of the checkout that is installed editable from there")
+
     args = parser.parse_args(argv)
+
+    if args.mode == 'installed':
+        return _installed(args.locks, args.tools, args.editable)
 
     if args.mode == 'write':
         requirements = pathlib.Path(args.requirements)
