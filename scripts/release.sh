@@ -23,7 +23,9 @@
 # bandit, unit+integration suite,
 # UI (Playwright), real-cert E2E (LE staging via Cloudflare from .env), Docker
 # build. The unit suite includes the version-consistency and CI-marker-coverage
-# guards. Docker must be running for the UI and real-cert gates.
+# guards. Docker must be running for the UI and real-cert gates. Before any of them,
+# prepare refuses a .venv that does not install what the locks pin
+# (venv_differs_from_the_locks).
 #
 set -euo pipefail
 
@@ -126,6 +128,20 @@ dirty_outside_the_notes() {  # $1 = version; print every uncommitted path that i
   done < <(git status --porcelain --untracked-files=all)
 }
 
+# The gates run "$PY", the checkout's venv, and nothing here installs into it. The first
+# prepare of v2.64.1 ran on cryptography 50.0.2, pyOpenSSL 26.4.0, SQLAlchemy 2.1.8, Authlib
+# 1.9.5 and msal 1.39.0, while the locks it was releasing pinned 51.0.1, 26.5.1, 2.1.10, 1.9.11
+# and 1.40.0 (2026-12-10). Three failed tests showed it; a stale package that fails no test
+# lets every gate pass on a set the image does not install. So before anything else the venv
+# must install each pin of the runtime, test and lint locks at its version, nothing they do
+# not pin, and the two clients editable from this checkout, as `make install-dev` installs
+# them. pip and wheel, from requirements-build.lock, may be absent: a venv uv made has
+# neither, and no gate runs them.
+venv_differs_from_the_locks() {  # print each difference and the commands that align it; status 1 if any
+  "$PY" scripts/lockfile.py installed requirements.lock requirements-test.lock requirements-lint.lock \
+    --tools requirements-build.lock --editable clients/certmate-sdk --editable clients/certmate-cli
+}
+
 # --- prepare ------------------------------------------------------------------
 cmd_prepare() {
   local version="" skip_reason="" stale_base_reason="" dry=0
@@ -143,6 +159,11 @@ cmd_prepare() {
 
   info "Preconditions"
   [ -f modules/__init__.py ] || die "run from the repo root"
+  [ "$PY" = "${ROOT}/.venv/bin/python" ] || die "no .venv/bin/python: the gates run in the checkout's venv. Create it with: make setup"
+  info "the venv installs what the locks pin"
+  local differences
+  differences="$(venv_differs_from_the_locks 2>&1)" || die "the gates would run on packages the release does not install.
+$differences"
   local stray; stray="$(dirty_outside_the_notes "$version")"
   [ -z "$stray" ] || die "working tree is dirty - commit or stash first (only $(notes_file "$version") and RELEASE_NOTES.md may be uncommitted: they go in the release PR):
 $stray"

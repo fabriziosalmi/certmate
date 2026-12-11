@@ -192,6 +192,17 @@ one command: `scripts/check_base_image.py --update` writes the digest the tag po
 stages, you read the diff, and the real-certificate gate runs on it like on any other change to
 the image. `--allow-stale-base "reason"` ships the release as it is and logs why.
 
+### The venv the gates run in
+
+`scripts/release.sh prepare` runs its gates with the checkout's `.venv`, and nothing in it
+installs into that venv. Before anything else it refuses a venv that does not install each pin of
+`requirements.lock`, `requirements-test.lock` and `requirements-lint.lock` at that version, that
+installs a package none of them pins (pip and wheel aside, from `requirements-build.lock`), or
+that does not have the two clients installed editable from the checkout
+(`scripts/lockfile.py installed`). The first `prepare` of v2.64.1 ran on cryptography 50.0.2
+while the release installed 51.0.1 (2026-12-10). The refusal names each difference and, where
+installing or uninstalling settles it, prints the commands that align the venv.
+
 ### Version strings
 
 Don't add one by hand. Every user-facing copy of the version is bumped by
