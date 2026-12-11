@@ -92,8 +92,9 @@ ARG EXTRA_REQUIREMENTS=
 # above resolves under the constraint, and CI checks that on every run.
 #
 # Freezing transitives means a lock can age into a known-vulnerable package. It
-# does not go unnoticed: scripts/check_resolved_advisories.py queries OSV for
-# the set actually installed in the built image, and it is a required check.
+# does not go unnoticed: scripts/check_resolved_advisories.py queries OSV, and
+# the GitHub repository each package names, for the set actually installed in
+# the built image, and it is a required check.
 RUN pip install --no-cache-dir --require-hashes -r requirements-build.lock && \
     LOCKFILE="${REQUIREMENTS_FILE%.txt}.lock"; \
     CONSTRAINTS="${REQUIREMENTS_FILE%.txt}.constraints"; \

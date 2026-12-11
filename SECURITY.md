@@ -364,6 +364,61 @@ image build runs `certbot --version`) instead of held. The reachability
 arguments above are kept because they were the assessment while the alerts were
 open; they are not what protects the image now.
 
+### Advisories open in the image, and why they are not reached
+
+The image installs a version that each of these advisories names, and does not
+yet install one that fixes it: for `anyio` and `APScheduler` no release does,
+and for `filelock` the fixed release is younger than Dependabot's seven-day
+cooldown. `scripts/check_resolved_advisories.py` lists them on every build and
+passes only because they are named here. Each one is reached through a specific
+call or file; the paragraphs below say which, why CertMate does not reach it,
+and what removes it. Measured on 2026-12-11 inside the image built from these
+locks.
+
+| Advisory | Severity | Package | Affected | Defect | Fixed in |
+| --- | --- | --- | --- | --- | --- |
+| GHSA-g36m-r6gw-cj73 | HIGH | `anyio` | >= 4.5.0, <= 4.16.0 | `run_process()` and `open_process()` run a single path-like command through the shell | no release (4.16.0 is the newest) |
+| GHSA-2r6w-vc63-g3hx | HIGH | `apscheduler` | >= 3.0.0, <= 3.11.x | every persistent job store unpickles the stored job state, with no signature | no 3.x release (3.11.3 is the newest) |
+| GHSA-wr33-425q-xc9r | LOW | `filelock` | >= 4.0.0, <= 4.4.1 | `SoftReadWriteLock` deletes files in a directory another account renames to its path | 4.4.2 |
+| GHSA-57mj-2m8m-5rrq | LOW | `filelock` | >= 4.2.1, <= 4.4.1 | names planted next to a stale soft lock delay a nonblocking acquire | 4.4.2 |
+
+**`anyio`, GHSA-g36m-r6gw-cj73.** The shell runs only when
+`anyio.run_process()` or `anyio.open_process()` receives a single path-like
+command, and the injection needs part of that path to come from untrusted
+input. CertMate's own code does not import `anyio`. In the image four packages
+do (`authlib`, `cloudflare`, `dnspython`, `httpcore`), and no installed file
+outside `anyio` names `run_process` or `open_process`. It goes when a fixed
+`anyio` reaches the image.
+
+**`APScheduler`, GHSA-2r6w-vc63-g3hx.** Whoever can write a job into a
+persistent job store runs code in every process that reads it. CertMate's only
+job store is `SQLAlchemyJobStore` over `scheduler_jobs.sqlite` in the data
+directory, and the jobs in it are the nine that `modules/factory.py` adds at
+startup, with fixed ids and no arguments. No request writes that file. A backup
+restore writes into the data directory only under `certs/`, `audit/`,
+`inventory/` and `acme/` (`_BACKUP_DATA_SUBTREES` in
+`modules/core/file_operations.py`): an archive that carries
+`data/scheduler_jobs.sqlite` is skipped with "Skipping non-allowlisted data
+entry", and the file keeps its bytes. Writing the file directly takes write
+access to the data directory, which holds the private CA's signing key, the
+audit signing key, every client certificate's private key and `settings.json`;
+an account with that access has those already. It goes when APScheduler
+publishes a fix, or when CertMate stops persisting its jobs through pickle.
+
+**`filelock`, GHSA-wr33-425q-xc9r and GHSA-57mj-2m8m-5rrq.** Both are fixed in
+4.4.2, published on 2026-12-10, which the cooldown in `.github/dependabot.yml`
+holds until 2026-12-17; the constraints move to it then. In the image only
+`tldextract` imports `filelock`, for a `FileLock` on its cache.
+GHSA-wr33-425q-xc9r is in `SoftReadWriteLock` and `AsyncSoftReadWriteLock`,
+which nothing outside `filelock` names. GHSA-57mj-2m8m-5rrq is in the soft
+locks, which `FileLock` falls back to on Linux only when `flock` reports
+`ENOSYS`, and it needs another local account that can create files in the
+lock's directory. CertMate's own `tldextract` calls pass `cache_dir=None` and
+take no lock. The calls in `dns-lexicon`, `certbot-dns-hetzner`,
+`certbot-dns-hetzner-cloud` and `certbot-dns-porkbun` cache under
+`/home/certmate`, which is mode 0700, so only `certmate` and `root` can create
+files there.
+
 ### How this list is kept complete
 
 Two checks reconcile this section with reality, because a list that claims to
@@ -376,8 +431,11 @@ be complete and is not is worse than no list.
   pin, sat open and unmentioned through a release.
 - **`scripts/check_resolved_advisories.py`** (on every pull request, inside
   `security-scan`) asks OSV about the packages that are **actually installed in
-  the image**, captured with `pip freeze` from inside it, and fails the same
-  way.
+  the image**, read from inside it, and fails the same way. It also reads the
+  advisories of the GitHub repository each of those packages names
+  (`scripts/repository_advisories.py`): a project can publish an advisory there
+  that never reaches OSV or GitHub's advisory database. v2.64.1 shipped with
+  15 of them open, each published before the release (#1668).
 
 The second exists because the first cannot see what ships. Dependabot reads the
 manifests, and so does any scanner pointed at the repository; both then resolve
@@ -488,7 +546,8 @@ could merge, go green, and never reach the image.
 its lock disagree, so that is a red check rather than a silent non-delivery.
 The opposite risk — a transitive frozen at a version that later turns out to be
 vulnerable — is covered by `scripts/check_resolved_advisories.py`, which asks
-OSV about the set actually installed in the built image on every build. Refresh
+OSV and the packages' own GitHub repositories about the set actually installed
+in the built image on every build. Refresh
 the locks with `scripts/regenerate_lockfiles.sh` whenever a pin moves, and
 whenever that advisory scan reports something the direct pins do not explain.
 

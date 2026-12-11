@@ -37,15 +37,27 @@ tests. Alias groups matter: OSV returns GHSA, CVE and PYSEC records for the
 same flaw, and counting them separately is how "four advisories" becomes
 "seven". Records are collapsed by the transitive closure of their aliases.
 
-Usage:
-    check_resolved_advisories.py <freeze-file>
+OSV does not see an advisory that a project publishes only in its own GitHub
+repository: v2.64.1 shipped with 15 of them open (#1668). So the check also
+reads the advisories of the repository each shipped package names, with
+`scripts/repository_advisories.py`, and the two sources collapse by alias.
 
-where the freeze file lists `name==version` lines from the image under test.
-The image ships no pip (#403), so CI reads them with importlib.metadata, e.g.
+Usage:
+    check_resolved_advisories.py <freeze-file> <distributions-file>
+
+where the freeze file lists `name==version` lines from the image under test,
+and the distributions file is what `scripts/describe_installed_distributions.py`
+prints inside the same image: each package with the URLs its metadata names.
+The two must describe the same set, or the check fails. The image ships no pip
+(#403), so CI reads the freeze with importlib.metadata, e.g.
 
     docker run --rm --entrypoint /opt/venv/bin/python certmate:scan -c \
       "import importlib.metadata as m; print('\\n'.join(sorted(
        f\"{d.metadata['Name']}=={d.version}\" for d in m.distributions())))"
+
+The repository reads go to api.github.com with GITHUB_TOKEN when it is set:
+about a hundred requests, past the 60 an hour GitHub allows without one. When
+the token's own limit is spent, the check waits for it, at most 65 minutes.
 """
 import json
 import os
@@ -56,6 +68,7 @@ import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from check_advisories import documented_advisories  # noqa: E402
+from repository_advisories import normalize, query_repositories
 
 OSV_QUERYBATCH = "https://api.osv.dev/v1/querybatch"
 OSV_VULN = "https://api.osv.dev/v1/vulns/"
@@ -176,8 +189,40 @@ def undocumented(groups, documented):
             if not (ids & documented)]
 
 
+def read_distributions(path):
+    """The `[{name, version, urls}]` describe_installed_distributions.py printed."""
+    try:
+        with open(path, encoding="utf-8") as handle:
+            found = json.load(handle)
+    except (OSError, ValueError) as error:
+        raise SystemExit(f"cannot read the distributions file ({error}): this "
+                         f"check has lost its subject and must not pass quietly") from None
+    if not isinstance(found, list) or not all(
+            isinstance(entry, dict)
+            and isinstance(entry.get("name"), str) and entry["name"]
+            and isinstance(entry.get("version"), str) and entry["version"]
+            and isinstance(entry.get("urls"), list)
+            and all(isinstance(url, str) for url in entry["urls"])
+            for entry in found):
+        raise SystemExit(f"{path} is not a list of {{name, version, urls}}, "
+                         f"each with a name and a version")
+    return found
+
+
+def captures_disagree(packages, distributions):
+    """The pins one capture holds and the other does not, as `name==version`.
+
+    Both are read from the image under test. If they differ, one of them is
+    not a measurement of it, and the packages only one side holds would be
+    asked about in one source and not in the other."""
+    frozen = {(normalize(n), v) for n, v in packages}
+    described = {(normalize(d["name"]), d["version"]) for d in distributions}
+    return ([f"{n}=={v} (freeze only)" for n, v in sorted(frozen - described)]
+            + [f"{n}=={v} (distributions only)" for n, v in sorted(described - frozen)])
+
+
 def main(argv):
-    if len(argv) != 2:
+    if len(argv) != 3:
         raise SystemExit(__doc__)
 
     try:
@@ -198,15 +243,33 @@ def main(argv):
         print(f"  {len(skipped)} line(s) not exact pins, not scanned: "
               + ", ".join(skipped[:5]))
 
+    distributions = read_distributions(argv[2])
+    disagree = captures_disagree(packages, distributions)
+    if disagree:
+        raise SystemExit(
+            f"{argv[1]} and {argv[2]} do not describe the same packages, so "
+            f"one of them was not read from the image under test:\n  "
+            + "\n  ".join(disagree[:20]))
+
     try:
         rows = query_osv(packages)
     except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError) as e:
         raise SystemExit(f"could not reach OSV ({e}) — failing rather than "
                          f"reporting a clean scan nobody performed")
 
-    groups = group_by_alias(rows)
-    print(f"{len(rows)} advisory record(s) -> {len(groups)} distinct "
-          f"advisory(ies) after merging aliases")
+    repository_rows, read = query_repositories(distributions)
+    print(f"{read['repositories']} GitHub repositories named by the shipped "
+          f"packages, {read['records']} published advisory record(s) read, "
+          f"{len(repository_rows)} affect a shipped version")
+    for line in read["affected"]:
+        print(f"  {line}")
+    for name, where in sorted(read["elsewhere"].items()):
+        print(f"  not read: {name} lives on {where}")
+
+    groups = group_by_alias(rows + repository_rows)
+    print(f"{len(rows)} OSV and {len(repository_rows)} repository advisory "
+          f"record(s) -> {len(groups)} distinct advisory(ies) after merging "
+          f"aliases")
 
     documented = documented_advisories()
     for ids, packages_hit in sorted(groups, key=lambda g: canonical(g[0])):

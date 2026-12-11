@@ -76,10 +76,11 @@ gating:
     why: >-
       Fails on a fixable CRITICAL in the published image, and reconciles the
       advisories against the image's resolved Python set with SECURITY.md
-      (scripts/check_resolved_advisories.py). Both halves can go red without
-      the PR changing — Trivy's database moves daily and OSV is queried live —
-      and both fail closed on an unreachable database rather than reporting a
-      scan nobody performed. That is the intended trade: an advisory against
+      (scripts/check_resolved_advisories.py, which reads OSV and the GitHub
+      repository each shipped package names). Both halves can go red without
+      the PR changing — Trivy's database moves daily, and OSV and the
+      repositories are queried live — and both fail closed on an unreachable
+      database rather than reporting a scan nobody performed. That is the intended trade: an advisory against
       something that ships is the maintainer's problem the day it is
       published, not the day someone notices.
 
