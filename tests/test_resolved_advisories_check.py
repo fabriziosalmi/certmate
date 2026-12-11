@@ -85,12 +85,13 @@ def test_an_empty_freeze_is_a_failure_not_a_clean_scan(tmp_path):
     empty = tmp_path / 'resolved.txt'
     empty.write_text('# nothing here\n')
     with pytest.raises(SystemExit, match='pins no packages'):
-        check.main(['check', str(empty)])
+        check.main(['check', str(empty), str(tmp_path / 'distributions.json')])
 
 
 def test_a_missing_freeze_file_is_a_failure(tmp_path):
     with pytest.raises(SystemExit, match='lost its subject'):
-        check.main(['check', str(tmp_path / 'absent.txt')])
+        check.main(['check', str(tmp_path / 'absent.txt'),
+                    str(tmp_path / 'distributions.json')])
 
 
 # --- alias grouping ------------------------------------------------------
