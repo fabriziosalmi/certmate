@@ -10,8 +10,8 @@ authors:
 repository-code: "https://github.com/fabriziosalmi/certmate"
 url: "https://www.certmate.org/"
 license: "MIT"
-version: "2.64.1"
-date-released: "2026-12-10"
+version: "2.64.2"
+date-released: "2026-12-11"
 keywords:
   - ssl-certificates
   - ssl-management

@@ -4,6 +4,10 @@ One file per release, in [docs/releases/](docs/releases/). This page is
 generated from them by `scripts/build_release_index.py`; edit the release file,
 not this list.
 
+## v2.64.2 (the image installs certbot 5.10.0, pydantic 2.14.4, soupsieve 4.1.4 and filelock 4.3.3, past eleven advisories published only in their projects' own repositories, and its security scan now reads those repositories)
+
+[Read the notes](docs/releases/v2.64.2.md)
+
 ## v2.64.1 (the image installs SQLAlchemy 2.1.10, Authlib 1.9.11 and cryptography 51.0.1 with OpenSSL 4.1.1, and the pages run Alpine 3.17.6, for the security fixes in each)
 
 [Read the notes](docs/releases/v2.64.1.md)
