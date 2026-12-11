@@ -14,7 +14,7 @@ certificate". It characterizes certbot; it does not specify CertMate. When a cer
 changes one of these answers, this fails and says so, and #393 is the place to read before
 adjusting the expectation.
 
-What the pinned certbot (5.8.0) does, measured:
+What the pinned certbot (5.10.0) does, measured:
 
   * With no ARI, there is no 30-day default any more: it renews at 2/3 of the
     certificate's life, or at half of it when the life is under 10 days. For a 90-day
@@ -24,7 +24,7 @@ What the pinned certbot (5.8.0) does, measured:
     certificate that has 70 days left, and one still closed does NOT renew a certificate
     inside the old 30-day gate. That is what a short-lived certificate needs.
   * `renew_before_expiry` in the lineage's renewal config (it is not a command-line option
-    in 5.8) turns the operator's threshold into a floor ARI cannot postpone.
+    in 5.10) turns the operator's threshold into a floor ARI cannot postpone.
   * A deferral does not outlive the call that asked the CA: inside `ari_retry_after` the
     next call does not ask, treats ARI as absent, and applies the 2/3 rule, so it renews
     what the CA said to wait for. CertMate calls certbot at most nightly, so it asks every

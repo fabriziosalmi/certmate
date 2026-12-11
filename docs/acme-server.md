@@ -167,7 +167,7 @@ measured renews with a week or more left. The server's
 
 | Client | Renews | At 45 days | Found with |
 | --- | --- | --- | --- |
-| certbot 5.8.0 | inside the server's window; without one, with a third of the lifetime left | 7.5 to 15 days left | its ACME library in the test suite; the fallback read in its code |
+| certbot 5.10.0 | inside the server's window; without one, with a third of the lifetime left | 7.5 to 15 days left | its ACME library in the test suite; the fallback read in its code |
 | lego 5.5.2 | with a third of the lifetime left, its own rule whatever window the server suggests; at once when the window has passed, as after a revocation | 15 days left | `tests/interop/run.sh`, which checks it on every run |
 | acme.sh 3.1.5 | at a random moment inside the server's window | 9.5 days left in one run | `tests/interop/run.sh`, which checks it on every run |
 | cert-manager v1.21.2 | with a third of the duration left | 15 days left | `tests/interop/cert-manager.sh` |
@@ -240,7 +240,7 @@ for certbot, by the test suite as well:
 
 | Client | With its own key | With an ML-DSA-65 key in a CSR |
 | --- | --- | --- |
-| certbot 5.8.0 | gets the certificate | gets the certificate (`--csr`) |
+| certbot 5.10.0 | gets the certificate | gets the certificate (`--csr`) |
 | lego 5.5.2 | gets, renews and revokes the certificate; with an RSA or ECDSA key in a CSR too | the server issues the certificate, and lego cannot read it ("unsupported key type") and saves nothing |
 | acme.sh 3.1.5 | gets, renews and revokes the certificate | refuses the CSR itself ("Cannot read key length from CSR") and sends nothing |
 
@@ -330,7 +330,7 @@ spec:
 The lego, acme.sh and cert-manager forms are the ones the interoperability
 runs used against this server, cert-manager there as an Issuer, which takes the
 same spec. certbot's command line runs end to end in the test suite
-(`tests/test_certbot_gets_a_certificate_from_the_acme_server.py`): certbot 5.8.0
+(`tests/test_certbot_gets_a_certificate_from_the_acme_server.py`): certbot 5.10.0
 registers with EAB, answers http-01 with `--standalone` and writes the
 certificate, against this server over plain HTTP on loopback. The interoperability
 runs have not been repeated since the root was added to the download (#1484).

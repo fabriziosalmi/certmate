@@ -58,13 +58,13 @@ updates:
       #
       # `cryptography` and `pyopenssl` were held here until certbot 5.8.0 (#103):
       # on the old stack a newer cryptography installed cleanly and then killed
-      # `certbot --version`. Now certbot/acme 5.8.0 require cryptography>=47 and
+      # `certbot --version`. Now certbot/acme 5.10.0 require cryptography>=47 and
       # pyopenssl 26.5.1 requires >=49,<52, so pip refuses what does not fit,
       # and the image build runs `certbot --version`. A bump is tested instead of
       # held; it still needs the lock regenerated, like every exact pin.
       - dependency-name: "dns-lexicon"
       # python-cloudflare changes its shape between majors. certbot-dns-cloudflare
-      # declares only a lower bound on it (5.8.0: `cloudflare>=4.0`), so pip
+      # declares only a lower bound on it (5.10.0: `cloudflare>=4.0`), so pip
       # resolves any newer bump happily and certbot can die at import —
       # tests/test_requirements_sets.py caught that on #568. It moves with the
       # plugin, by hand. Ignored entirely, like the rest of the held set.

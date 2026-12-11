@@ -206,8 +206,8 @@ startup log until an operator confirms or revokes each one.
 ## Known dependency constraint
 
 **Status: resolved by the certbot 5.8 stack (#103).** CertMate now pins
-`certbot==5.8.0`, `acme==5.8.0`, `josepy==2.2.0`, `cryptography==51.0.1` and
-`pyopenssl==26.5.1`. certbot and acme 5.8.0 require `cryptography>=47`, and
+`certbot==5.10.0`, `acme==5.10.0`, `josepy==2.2.0`, `cryptography==51.0.1` and
+`pyopenssl==26.5.1`. certbot and acme 5.10.0 require `cryptography>=47`, and
 pyOpenSSL 26.5.1 requires `>=49,<52`, so pip refuses a pin outside that window.
 None of the four advisories below applies to `cryptography` 51.0.1: measured
 with `pip-audit` against the installed set, `46.0.7` carried four advisories
