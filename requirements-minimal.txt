@@ -7,15 +7,15 @@ Flask-CORS==6.0.5
 flask-restx==1.3.2
 
 # Certificate management
-certbot==5.8.0
+certbot==5.10.0
 # The ACME protocol client. certbot declares it as `acme>=` its own version,
 # so unpinned it is whatever PyPI serves. See requirements.txt.
-acme==5.8.0
+acme==5.10.0
 josepy==2.2.0
-certbot-dns-cloudflare==5.8.0
+certbot-dns-cloudflare==5.10.0
 
 # Cloudflare API support
-cloudflare==5.8.0                 # certbot-dns-cloudflare 5.8.0 needs cloudflare>=4.0 and declares no upper bound; moves with the plugin (#568, #103)
+cloudflare==5.8.0                 # certbot-dns-cloudflare 5.10.0 needs cloudflare>=4.0 and declares no upper bound; moves with the plugin (#568, #103)
 dns-lexicon==3.25.1
 
 # Core application dependencies
@@ -25,7 +25,7 @@ requests==2.34.2
 tldextract==5.4.0                  # Used directly: the registrable domain for registration expiry (modules/core/domain_registration.py), from its bundled Public Suffix List, offline. Previously only transitive, through dns-lexicon.
 python-dotenv==1.2.4
 APScheduler==3.11.3
-cryptography==51.0.1               # certbot/acme 5.8.0 need >=47 and pyopenssl 26.5.1 needs >=49,<52. See requirements.txt.
+cryptography==51.0.1               # certbot/acme 5.10.0 need >=47 and pyopenssl 26.5.1 needs >=49,<52. See requirements.txt.
 pyopenssl==26.5.1                  # Requires cryptography>=49,<52. See requirements.txt.
 
 # Production server

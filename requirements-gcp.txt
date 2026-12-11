@@ -2,9 +2,9 @@
 # Install this in addition to requirements-minimal.txt for Google Cloud support
 
 google-cloud-dns==0.37.2
-certbot-dns-google==5.8.0
+certbot-dns-google==5.10.0
 
-# The window the ACME stack works in: certbot and acme 5.8.0 require
+# The window the ACME stack works in: certbot and acme 5.10.0 require
 # cryptography>=47 and pyopenssl 26.5.1 requires >=49,<52. Layered on the stack
 # the main file fixes it, but CI resolves every requirements file on its own for
 # both published architectures, and standalone nothing else bounds cryptography:

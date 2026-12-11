@@ -43,7 +43,7 @@ A certificate's signature proves who the server is. It does not protect recorded
 so it is less urgent than key exchange, and it is not yet possible on the public web.
 
 - **Publicly trusted certificates.** CertMate issues these with certbot, which offers RSA
-  and ECDSA keys (`--key-type {rsa,ecdsa}` in certbot 5.8.0). A new certificate for which no
+  and ECDSA keys (`--key-type {rsa,ecdsa}` in certbot 5.10.0). A new certificate for which no
   key type is chosen gets the Default Certificate Key in Settings (`default_key_type`), RSA
   2048 unless it was changed. CertMate passes it to certbot, so certbot's own default, ECDSA
   on `secp256r1` (P-256), does not apply

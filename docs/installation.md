@@ -526,12 +526,13 @@ pip install -r requirements-aws.txt        # Route53, on top of either
 
 > This page used to publish its own pinned list, and it had drifted to
 > `certbot==4.1.1` in all five languages while the project was pinned to
-> `2.10.0`. The project now runs certbot `5.8.0` (issue #103).
+> `2.10.0`. The project moved to certbot `5.8.0` (issue #103) and now runs
+> `5.10.0`.
 >
 > Correcting those numbers is not enough, which is why the list is gone rather
 > than fixed. What holds the stack together is not the plugin versions but
 > certbot, `acme`, `josepy`, the official plugins, `cryptography` and
-> `pyopenssl` agreeing with each other: certbot and `acme` 5.8.0 need
+> `pyopenssl` agreeing with each other: certbot and `acme` 5.10.0 need
 > `cryptography>=47`, and pyOpenSSL 26.5.1 needs `>=49,<52`. Assembled by hand,
 > one pin lands outside that window; the file CertMate ships is the set that is
 > resolved, built and booted in CI. See SECURITY.md, "Known dependency

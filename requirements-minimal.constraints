@@ -10,7 +10,7 @@
 #
 # Never install from this file: install requirements-minimal.lock, with --require-hashes.
 
-acme==5.8.0
+acme==5.10.0
 aniso8601==10.0.1
 annotated-types==0.8.0
 anyio==4.15.1
@@ -18,8 +18,8 @@ apscheduler==3.11.3
 attrs==26.1.0
 beautifulsoup4==4.15.0
 blinker==1.9.0
-certbot==5.8.0
-certbot-dns-cloudflare==5.8.0
+certbot==5.10.0
+certbot-dns-cloudflare==5.10.0
 certifi==2026.10.19
 cffi==2.1.1
 charset-normalizer==3.5.2

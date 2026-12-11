@@ -16,20 +16,24 @@ flask-restx==1.3.2
 # since 2.10.0 that CertMate runs: measured against it, the real-certificate
 # end-to-end suite passes 24 of 24 on Let's Encrypt staging, a certificate issued
 # by 2.10.0 renews under 5.8.0 and the reverse, and CertMate's own strategy for
-# each of 23 providers behaves as it does on 2.10.0.
-certbot==5.8.0
+# each of 23 providers behaves as it does on 2.10.0. 5.10.0 fixes
+# GHSA-9qv6-9g6h-3x7x, a symlink race in the webroot plugin, which CertMate's
+# HTTP-01 uses; it declares the same requirements as 5.8.0 apart from the
+# floors on its own release, and the release-gate subset of the
+# real-certificate suite passes 36 of 36 against it on Let's Encrypt staging.
+certbot==5.10.0
 # acme is the ACME protocol client itself, the most protocol- and security-
 # sensitive package in the tree. certbot declares a bare `acme>=` its own
 # version, so without this line the version would be whatever PyPI served and a
 # clean install would not reproduce the one that was tested.
-acme==5.8.0
+acme==5.10.0
 josepy==2.2.0
 
 # DNS provider plugins - Major cloud providers
-certbot-dns-cloudflare==5.8.0
-certbot-dns-route53==5.8.0
-certbot-dns-digitalocean==5.8.0
-certbot-dns-google==5.8.0
+certbot-dns-cloudflare==5.10.0
+certbot-dns-route53==5.10.0
+certbot-dns-digitalocean==5.10.0
+certbot-dns-google==5.10.0
 # Azure DNS is not a certbot plugin any more: CertMate answers the challenge with
 # its own manual hook (modules/core/azure_dns_hook.py) on the SDK pinned under
 # "Cloud SDK dependencies" below. certbot-dns-azure has no release for certbot 4
@@ -37,16 +41,16 @@ certbot-dns-google==5.8.0
 # plugin standing between this stack and certbot 5 (#103).
 
 # DNS provider plugins - Additional providers
-certbot-dns-linode==5.8.0
+certbot-dns-linode==5.10.0
 certbot-dns-gandi==1.6.2
-certbot-dns-ovh==5.8.0
+certbot-dns-ovh==5.10.0
 # certbot-dns-namecheap removed: only v1.0.0 exists on PyPI (alpha,
 # targets Python 2.7-3.8) and is incompatible with certbot 2.x / Python 3.12.
 # Namecheap users should use acme-dns or manual DNS challenge instead.
-certbot-dns-rfc2136==5.8.0
+certbot-dns-rfc2136==5.10.0
 certbot-dns-vultr==1.1.0
-certbot-dns-dnsmadeeasy==5.8.0
-certbot-dns-nsone==5.8.0
+certbot-dns-dnsmadeeasy==5.10.0
+certbot-dns-nsone==5.10.0
 # Held at 2.0.1 DELIBERATELY — do not "upgrade" this to 3.0.0.
 #
 # 3.0.0 swapped its dependency from upstream `dns-lexicon` to the third-party
@@ -106,7 +110,7 @@ azure-identity==1.27.1             # Azure support
 azure-mgmt-dns==9.0.0              # Azure DNS support (CertMate's own hook; tests/test_azure_dns_hook.py runs it on this pin)
 google-cloud-dns==0.37.2           # Google Cloud support
 hvac==2.4.0                        # HashiCorp Vault storage backend, in the image since #1422 asked for it: a pure-Python wheel of 156 KB whose one required dependency, requests, is already here. requirements-vault-storage.txt still installs it on requirements-minimal.txt.
-cloudflare==5.8.0                  # Cloudflare API support. certbot-dns-cloudflare 5.8.0 needs `cloudflare>=4.0` and declares no upper bound; the SDK changes its shape between majors, so it stays held and moves with the plugin (#568, #103)
+cloudflare==5.8.0                  # Cloudflare API support. certbot-dns-cloudflare 5.10.0 needs `cloudflare>=4.0` and declares no upper bound; the SDK changes its shape between majors, so it stays held and moves with the plugin (#568, #103)
 dns-lexicon==3.25.1                # Provider-neutral DNS API support for alias mode
 
 # Core application dependencies
@@ -116,8 +120,8 @@ requests==2.34.2
 tldextract==5.4.0                  # Used directly: the registrable domain for registration expiry (modules/core/domain_registration.py), from its bundled Public Suffix List, offline. Previously only transitive, through dns-lexicon.
 python-dotenv==1.2.4
 APScheduler==3.11.3
-cryptography==51.0.1               # certbot 5.8.0 and acme 5.8.0 require cryptography>=47 and pyopenssl 26.5.1 requires >=49,<52, so pip refuses a pin outside that window. None of the advisories SECURITY.md recorded against 46.x applies to 51.x (4 advisories on 46.0.7, none on 51.0.1).
-pyopenssl==26.5.1                  # Requires cryptography>=49,<52 (see the line above). acme 5.8.0 asks only for pyOpenSSL>=25.0.0.
+cryptography==51.0.1               # certbot 5.10.0 and acme 5.10.0 require cryptography>=47 and pyopenssl 26.5.1 requires >=49,<52, so pip refuses a pin outside that window. None of the advisories SECURITY.md recorded against 46.x applies to 51.x (4 advisories on 46.0.7, none on 51.0.1).
+pyopenssl==26.5.1                  # Requires cryptography>=49,<52 (see the line above). acme 5.10.0 asks only for pyOpenSSL>=25.0.0.
 bcrypt==5.1.0                      # Secure password hashing
 Authlib>=1.9.11,<2.0.0             # OIDC/OAuth2 client (Authorization Code + PKCE) for SSO. Floor at the version requirements.lock resolves; it is above 1.3.2, where GHSA-9c64-2c4r-vf2g was fixed. Allow patch + minor pickup, ceiling at 2.0.0 because any major bump warrants an explicit compatibility check.
 
