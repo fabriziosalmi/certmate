@@ -26,6 +26,9 @@
 # guards. Docker must be running for the UI and real-cert gates. Before any of them,
 # prepare refuses a .venv that does not install what the locks pin
 # (venv_differs_from_the_locks).
+# Before each push, the release branch prepare pushes and the website branch publish
+# pushes, gitleaks scans the commits about to go out (no_secret_in); prepare refuses
+# to start without gitleaks.
 #
 set -euo pipefail
 
@@ -142,6 +145,31 @@ venv_differs_from_the_locks() {  # print each difference and the commands that a
     --tools requirements-build.lock --editable clients/certmate-sdk --editable clients/certmate-cli
 }
 
+# --- secrets ------------------------------------------------------------------
+# Every push this script makes is scanned by gitleaks first: the release branch
+# prepare pushes, and the website branch publish pushes. Nothing here looked
+# before: the release commit carries the notes a person wrote by hand, and the
+# v2.64.2 release branch was scanned only after this script had pushed it. The
+# tag push in publish is not scanned because it adds no commit: publish refuses
+# a HEAD that is not the release commit on main, which is already on GitHub.
+#
+# gitleaks answers "no leaks found", with status 0, for a range that holds no
+# commit, a misspelt one included: it has then scanned 0 bytes. So git resolves
+# the range first, and it must hold at least one commit. A missing gitleaks
+# stops the push too: a scan that did not run must not read as one that found
+# nothing. --redact keeps a found secret out of the terminal and the log.
+no_secret_in() {  # $1 = repository, $2 = revision range; status 1 on a finding, an empty range or no gitleaks
+  local repo="$1" range="$2" count
+  command -v gitleaks >/dev/null 2>&1 \
+    || { echo "gitleaks is not installed (brew install gitleaks): what is about to be pushed cannot be scanned" >&2; return 1; }
+  count="$(git -C "$repo" rev-list --count "$range" 2>/dev/null)" \
+    || { echo "the range $range does not resolve in $repo: gitleaks would scan nothing" >&2; return 1; }
+  [ "$count" -ge 1 ] \
+    || { echo "the range $range in $repo holds no commit: gitleaks would scan nothing" >&2; return 1; }
+  echo ">>>   gitleaks on $count commit(s): $range"
+  gitleaks git "$repo" --log-opts="$range" --redact --verbose --no-banner --exit-code 1 >&2
+}
+
 # --- prepare ------------------------------------------------------------------
 cmd_prepare() {
   local version="" skip_reason="" stale_base_reason="" dry=0
@@ -164,6 +192,9 @@ cmd_prepare() {
   local differences
   differences="$(venv_differs_from_the_locks 2>&1)" || die "the gates would run on packages the release does not install.
 $differences"
+  info "gitleaks is installed: it scans the release branch before the push"
+  command -v gitleaks >/dev/null 2>&1 \
+    || die "gitleaks is not installed (brew install gitleaks). prepare scans the release branch with it before pushing; better to know now than after the gates."
   local stray; stray="$(dirty_outside_the_notes "$version")"
   [ -z "$stray" ] || die "working tree is dirty - commit or stash first (only $(notes_file "$version") and RELEASE_NOTES.md may be uncommitted: they go in the release PR):
 $stray"
@@ -420,6 +451,9 @@ real-cert E2E skipped (non-issuance change): $skip_reason"
   # and states it in the permanent record. It named a model that had not been
   # used for months, which is how it was noticed.
   git commit -q -m "$body"
+  info "gitleaks on what is about to be pushed"
+  no_secret_in "$ROOT" "origin/main..HEAD" \
+    || die "nothing was pushed: gitleaks did not pass the commits on $branch (above). The release commit stays on the local branch $branch."
   info "Push + open PR"
   git push -u origin "$branch" --quiet
   local pr_body; pr_body="$(notes_section "$version")
@@ -540,6 +574,7 @@ site_pr_steps() {  # $1 = version, $2 = an empty directory
   git -C "$site" checkout -q -b "release-v$version" || return 1
   git -C "$site" add src/data/site.ts src/data/whats-new.ts || return 1
   git -C "$site" commit -q -m "The site announces $version" || return 1
+  no_secret_in "$site" "origin/main..HEAD" || return 1
   git -C "$site" push -q origin "release-v$version" || return 1
   gh pr create --repo "$SITE_REPO" --draft --base main --head "release-v$version" \
     --title "The site announces $version" \

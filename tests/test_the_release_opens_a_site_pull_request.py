@@ -21,6 +21,8 @@ import sys
 
 import pytest
 
+from tests.test_the_release_scans_what_it_pushes import _token, needs_gitleaks
+
 pytestmark = [pytest.mark.unit]
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -171,8 +173,22 @@ def publish_world(tmp_path):
     bin_dir = tmp_path / 'bin'
     bin_dir.mkdir()
     calls = tmp_path / 'gh-calls.txt'
+    gitleaks_calls = tmp_path / 'gitleaks-calls.txt'
 
-    def run(clone_works=True):
+    def run(clone_works=True, gitleaks='passes', notes=None):
+        if notes is not None:
+            (app / 'docs' / 'releases' / 'v2.62.0.md').write_text(notes, encoding='utf-8')
+        # site_pr scans the website branch with gitleaks before pushing it, and
+        # CI's runners have no gitleaks: a stand-in records what it is asked to
+        # scan and passes or finds. 'real' leaves the installed one on the PATH.
+        fake = bin_dir / 'gitleaks'
+        if fake.exists():
+            fake.unlink()
+        if gitleaks != 'real':
+            _executable(fake, (
+                '#!/bin/sh\n'
+                f'echo "$@" >> "{gitleaks_calls}"\n'
+                + ('exit 0\n' if gitleaks == 'passes' else 'exit 1\n')))
         _executable(bin_dir / 'gh', (
             '#!/bin/sh\n'
             f'echo "$@" >> "{calls}"\n'
@@ -189,6 +205,7 @@ def publish_world(tmp_path):
         return subprocess.run(['bash', '-c', script], cwd=app, env=env,
                               capture_output=True, text=True, timeout=120)
 
+    run.gitleaks_calls = gitleaks_calls
     return run, remote, calls, app_remote, app
 
 
@@ -233,3 +250,49 @@ def test_a_website_that_cannot_be_reached_warns_and_does_not_fail_the_release(pu
 def test_publish_opens_it_after_the_release_and_never_before():
     body = RELEASE_SH.read_text(encoding='utf-8').split('cmd_publish() {', 1)[1].split('\n}\n', 1)[0]
     assert body.index('gh release create') < body.index('site_pr "$version"')
+
+
+# --- gitleaks before the website push ------------------------------------------------
+
+def test_the_website_branch_is_scanned_before_the_push(publish_world):
+    run, remote, _calls, _app_remote, _app = publish_world
+
+    result = run()
+
+    assert result.stdout.strip().endswith('exit=0'), result.stdout + result.stderr
+    [scan] = run.gitleaks_calls.read_text().splitlines()
+    assert scan.startswith('git ') and '/site --log-opts=origin/main..HEAD' in scan
+    assert '--redact' in scan
+    assert _pushed(remote, 'src/data/site.ts') is not None
+
+
+def test_a_finding_keeps_the_branch_off_the_website(publish_world):
+    run, remote, calls, app_remote, _app = publish_world
+
+    result = run(gitleaks='finds')
+
+    assert result.stdout.strip().endswith('exit=0'), result.stdout + result.stderr
+    assert 'WARNING: the website pull request was not opened' in result.stderr
+    assert _pushed(remote, 'src/data/site.ts') is None
+    assert not any(line.startswith('pr create') for line in calls.read_text().splitlines())
+    pushed = subprocess.run(['git', 'branch', '--list'], cwd=app_remote,
+                            capture_output=True, text=True, timeout=60).stdout
+    assert pushed.strip() == '', f'pushed to the application repository: {pushed}'
+
+
+@needs_gitleaks
+def test_a_token_in_the_notes_never_reaches_the_website(publish_world):
+    """The card is drafted from the notes' first paragraph, so a token pasted
+    there would be committed to the website."""
+    run, remote, calls, _app_remote, _app = publish_world
+    token = _token()
+    notes = NOTES.replace('This release lets', f'GITHUB_TOKEN={token} This release lets')
+    assert notes != NOTES
+
+    result = run(gitleaks='real', notes=notes)
+
+    assert result.stdout.strip().endswith('exit=0'), result.stdout + result.stderr
+    assert 'github-pat' in result.stderr
+    assert token not in result.stdout + result.stderr
+    assert _pushed(remote, 'src/data/whats-new.ts') is None
+    assert not any(line.startswith('pr create') for line in calls.read_text().splitlines())
