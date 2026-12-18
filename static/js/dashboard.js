@@ -4393,10 +4393,14 @@
             if (waitingEdit.alias_dns_provider && requestBody.domain_alias) {
                 requestBody.alias_dns_provider = waitingEdit.alias_dns_provider;
             }
-            // The DNS account list is the admins': an operator's picker is
-            // empty, and nothing sent would be the served certificate's account.
-            if (!requestBody.account_id && waitingEdit.account_id && requestBody.dns_provider &&
-                    requestBody.dns_provider === waitingEdit.dns_provider) {
+            // The DNS account list is the admins': an operator's picker does
+            // not offer the account, and nothing sent would be the served
+            // certificate's. A picker that offers it was answered on purpose.
+            var accountOffered = Array.prototype.some.call(
+                document.getElementById('account_select').options || [],
+                function (option) { return option.value === waitingEdit.account_id; });
+            if (!requestBody.account_id && waitingEdit.account_id && !accountOffered &&
+                    requestBody.dns_provider && requestBody.dns_provider === waitingEdit.dns_provider) {
                 requestBody.account_id = waitingEdit.account_id;
             }
             // '' is that CA's default account: nothing sent would be the
