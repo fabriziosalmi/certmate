@@ -4393,10 +4393,12 @@
             if (waitingEdit.alias_dns_provider && requestBody.domain_alias) {
                 requestBody.alias_dns_provider = waitingEdit.alias_dns_provider;
             }
-            if (!reissueKnowsAccounts && waitingEdit.ca_account_id &&
+            // '' is that CA's default account: nothing sent would be the
+            // served certificate's CA and account.
+            if (!reissueKnowsAccounts && waitingEdit.ca_provider &&
                     (requestBody.ca_provider || waitingEdit.ca_provider) === waitingEdit.ca_provider) {
                 requestBody.ca_provider = waitingEdit.ca_provider;
-                requestBody.ca_account_id = waitingEdit.ca_account_id;
+                requestBody.ca_account_id = waitingEdit.ca_account_id || '';
             }
         }
 
