@@ -168,6 +168,16 @@ def test_an_edit_that_could_not_be_issued_is_refused_when_it_is_saved(tmp_path):
     assert 'pending_reissue' not in _metadata(tmp_path)
 
 
+def test_an_alias_through_a_provider_that_cannot_do_it_is_refused_when_it_is_saved(tmp_path):
+    _seed_existing_cert(tmp_path)
+    service, _ = _service(tmp_path)
+
+    with pytest.raises(ValueError, match='alias'):
+        service.defer_reissue(domain=DOMAIN, domain_alias='_acme.alias.example.net',
+                              alias_dns_provider='no-such-provider')
+    assert 'pending_reissue' not in _metadata(tmp_path)
+
+
 def test_an_unforced_renewal_leaves_the_edit_waiting(tmp_path):
     _, mgr, shell = _deferred(tmp_path)
 

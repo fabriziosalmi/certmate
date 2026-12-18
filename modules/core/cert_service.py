@@ -1444,6 +1444,10 @@ class CertificateService:
             # looked, with the certificate running out behind it.
             _resolve_all_domains(self._certs.certificate_host(domain),
                                  prepared['san_domains'], prepared['challenge_type'])
+            if (prepared['domain_alias'] and prepared['dns_provider']
+                    and (prepared['alias_dns_provider'] or prepared['dns_provider'])
+                    not in DNS_ALIAS_SUPPORTED_PROVIDERS):
+                raise ValueError('DNS alias mode does not support this DNS provider')
             metadata = self.read_metadata(domain)
             if metadata.get('key_management') == 'external':
                 raise ValueError('A certificate issued from a CSR cannot have an edit deferred: '

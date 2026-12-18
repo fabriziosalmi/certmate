@@ -4382,14 +4382,21 @@
         // A server with no async executor ignores the flag and replies
         // synchronously, which the 202-vs-200 branch below handles.
         requestBody.async = true;
-        if (deferred) {
-            delete requestBody.async;
-            // The form has no field for the alias's provider: saving again
-            // keeps the one the waiting edit set, where it would inherit the
-            // served certificate's.
-            var waitingEdit = (allCertificates.find(function (c) { return c.domain === editingDomain; }) || {}).pending_reissue;
-            if (waitingEdit && waitingEdit.alias_dns_provider && requestBody.domain_alias) {
+        if (deferred) delete requestBody.async;
+        // What the form could not show of the edit that was waiting is kept,
+        // saved again or reissued now, where it would inherit the served
+        // certificate's: the alias's provider (no field), and the CA account
+        // when the accounts did not load.
+        var waitingEdit = editingDomain &&
+            (allCertificates.find(function (c) { return c.domain === editingDomain; }) || {}).pending_reissue;
+        if (waitingEdit) {
+            if (waitingEdit.alias_dns_provider && requestBody.domain_alias) {
                 requestBody.alias_dns_provider = waitingEdit.alias_dns_provider;
+            }
+            if (!reissueKnowsAccounts && waitingEdit.ca_account_id &&
+                    (requestBody.ca_provider || waitingEdit.ca_provider) === waitingEdit.ca_provider) {
+                requestBody.ca_provider = waitingEdit.ca_provider;
+                requestBody.ca_account_id = waitingEdit.ca_account_id;
             }
         }
 
