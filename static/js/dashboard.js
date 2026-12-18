@@ -4382,7 +4382,16 @@
         // A server with no async executor ignores the flag and replies
         // synchronously, which the 202-vs-200 branch below handles.
         requestBody.async = true;
-        if (deferred) delete requestBody.async;
+        if (deferred) {
+            delete requestBody.async;
+            // The form has no field for the alias's provider: saving again
+            // keeps the one the waiting edit set, where it would inherit the
+            // served certificate's.
+            var waitingEdit = (allCertificates.find(function (c) { return c.domain === editingDomain; }) || {}).pending_reissue;
+            if (waitingEdit && waitingEdit.alias_dns_provider && requestBody.domain_alias) {
+                requestBody.alias_dns_provider = waitingEdit.alias_dns_provider;
+            }
+        }
 
         var submitEndpoint = editingDomain
             ? '/api/certificates/' + encodeURIComponent(editingDomain) + (deferred ? '/pending-reissue' : '/reissue')
@@ -4454,7 +4463,9 @@
                 keptFocus.el.readOnly = keptFocus.readOnly;
             }
             if (submitBtn && submitBtnOriginalHtml !== null) {
-                submitBtn.innerHTML = submitBtnOriginalHtml;
+                // A reissue or a saved edit has left edit mode by now: the
+                // label captured when it started is not the create form's.
+                submitBtn.innerHTML = (!reissueEditingDomain && submitBtn.dataset.createHtml) || submitBtnOriginalHtml;
             }
             isCreatingCert = false;
             if (domainError) showDomainError(domainError, true);
