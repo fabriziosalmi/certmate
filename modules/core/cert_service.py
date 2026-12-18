@@ -1461,6 +1461,12 @@ class CertificateService:
 
     def cancel_deferred_reissue(self, *, domain, user=None, ip_address=None, audit_ctx=None):
         """Drop the edit saved for the next renewal; False when there was none."""
+        # The name as defer_reissue saved under it, and its scope before the
+        # lock: a key that may not touch it is not told an operation is running.
+        ok, domain = validate_certificate_name((domain or '').strip())
+        if not ok:
+            raise ValueError(f'Invalid domain: {domain}')
+        self._enforce_scope(domain, 'reissue', user, ip_address)
         with self._certs.domain_lock(domain):
             self._enforce_certificate_scope(domain, 'reissue', user, ip_address)
             metadata = self.read_metadata(domain)

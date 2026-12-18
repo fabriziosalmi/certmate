@@ -4399,7 +4399,8 @@
             var accountOffered = Array.prototype.some.call(
                 document.getElementById('account_select').options || [],
                 function (option) { return option.value === waitingEdit.account_id; });
-            if (!requestBody.account_id && waitingEdit.account_id && !accountOffered &&
+            // '' is the provider's default account, asked for by the edit.
+            if (!requestBody.account_id && (waitingEdit.account_id === '' || (waitingEdit.account_id && !accountOffered)) &&
                     requestBody.dns_provider && requestBody.dns_provider === waitingEdit.dns_provider) {
                 requestBody.account_id = waitingEdit.account_id;
             }

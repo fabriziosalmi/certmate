@@ -277,6 +277,13 @@ def test_the_edit_can_be_discarded_once(tmp_path):
     assert service.cancel_deferred_reissue(domain=DOMAIN) is False
 
 
+def test_the_edit_is_discarded_under_the_name_it_was_saved_under(tmp_path):
+    service, _, _ = _deferred(tmp_path)
+
+    assert service.cancel_deferred_reissue(domain=DOMAIN.upper()) is True
+    assert 'pending_reissue' not in _metadata(tmp_path)
+
+
 # --- the route -----------------------------------------------------------
 
 class _Managers(dict):
