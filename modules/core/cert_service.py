@@ -1444,7 +1444,7 @@ class CertificateService:
             # looked, with the certificate running out behind it.
             _resolve_all_domains(self._certs.certificate_host(domain),
                                  prepared['san_domains'], prepared['challenge_type'])
-            if (prepared['domain_alias'] and prepared['dns_provider']
+            if (prepared['domain_alias'] and prepared['challenge_type'] not in ('http-01', 'prevalidated')
                     and (prepared['alias_dns_provider'] or prepared['dns_provider'])
                     not in DNS_ALIAS_SUPPORTED_PROVIDERS):
                 raise ValueError('DNS alias mode does not support this DNS provider')

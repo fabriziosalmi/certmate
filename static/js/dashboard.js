@@ -4390,7 +4390,8 @@
         var waitingEdit = editingDomain &&
             (allCertificates.find(function (c) { return c.domain === editingDomain; }) || {}).pending_reissue;
         if (waitingEdit) {
-            if (waitingEdit.alias_dns_provider && requestBody.domain_alias) {
+            // != null: '' is the edit saying "the certificate's own provider".
+            if (waitingEdit.alias_dns_provider != null && requestBody.domain_alias) {
                 requestBody.alias_dns_provider = waitingEdit.alias_dns_provider;
             }
             // The DNS account list is the admins': an operator's picker does

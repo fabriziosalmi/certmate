@@ -172,10 +172,14 @@ def test_an_alias_through_a_provider_that_cannot_do_it_is_refused_when_it_is_sav
     _seed_existing_cert(tmp_path)
     service, _ = _service(tmp_path)
 
-    with pytest.raises(ValueError, match='alias'):
-        service.defer_reissue(domain=DOMAIN, domain_alias='_acme.alias.example.net',
+    with pytest.raises(ValueError, match='does not support'):
+        service.defer_reissue(domain=DOMAIN, domain_alias='alias.example.net',
                               alias_dns_provider='no-such-provider')
     assert 'pending_reissue' not in _metadata(tmp_path)
+    # HTTP-01 does not use the alias: one left on the certificate refuses nothing.
+    service.defer_reissue(domain=DOMAIN, domain_alias='alias.example.net',
+                          alias_dns_provider='no-such-provider', challenge_type='http-01')
+    assert _metadata(tmp_path)['pending_reissue']['challenge_type'] == 'http-01'
 
 
 def test_the_ca_account_an_edit_waits_for_is_in_use(tmp_path):
