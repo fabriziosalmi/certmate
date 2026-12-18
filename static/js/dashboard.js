@@ -3616,7 +3616,8 @@
         // are rebuilt by updateAccountSelection).
         toggleDnsProviderVisibility();
         updateCAProviderInfo();
-        if (cert.ca_account_id) document.getElementById('ca_account_id').value = cert.ca_account_id;
+        // '' too: an account left chosen in the create form is not this certificate's.
+        document.getElementById('ca_account_id').value = cert.ca_account_id || '';
         var profileField = document.getElementById('cert_acme_profile');
         if (profileField) profileField.value = cert.acme_profile || '';
         updateDnsAliasHelp();
