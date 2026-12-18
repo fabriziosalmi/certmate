@@ -11,6 +11,7 @@ from .resources_inventory import create_inventory_resources
 from .resources_lifecycle import create_lifecycle_resources
 from .resources_import import create_import_resources, create_replace_resources
 from .resources_reissue_keyless import create_reissue_keyless_resources
+from .resources_pending_reissue import create_pending_reissue_resources
 from .resources_certificates import create_certificates_resources
 from .resources_deployment import create_deployment_resources
 from .resources_discovery import create_discovery_resources
@@ -115,6 +116,7 @@ def create_api_resources(api, models, managers):
         **create_import_resources(api, models, ctx),
         **create_replace_resources(api, models, ctx),
         **create_reissue_keyless_resources(api, models, ctx),
+        **create_pending_reissue_resources(api, models, ctx),
         **create_certificates_resources(api, models, ctx),
         **create_deployment_resources(api, models, ctx),
         **create_discovery_resources(api, models, ctx),

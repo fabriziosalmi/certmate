@@ -316,6 +316,7 @@ rather than written by hand:
   "last_renewal_attempt": null,
   "acme_profile": null,
   "acme_profile_withdrawn_at": null,
+  "pending_reissue": null,
   "ip_address": null,
   "host": "app.example.com",
   "auto_renew": true
@@ -2030,6 +2031,79 @@ curl -X POST http://localhost:8000/api/certificates/example.com/reissue \
  -H "Content-Type: application/json" \
  -d '{"san_domains": ["www.example.com", "api.example.com"]}'
 ```
+
+#### Save an edit for the next renewal
+
+**Endpoint**: `PUT /api/certificates/<domain>/pending-reissue` — operator
+
+A reissue orders a certificate at once. With a CA that charges for each order,
+adding a SAN three weeks before the renewal buys two certificates where one
+would do. This takes the body of the reissue above, checks it the same way,
+and saves it on the certificate instead of running it: nothing is asked of the
+CA, and the certificate that is served does not change. The next renewal that
+is certain to reach the CA reissues with the edit: the scheduled one when the
+certificate is due, or a renew with `"force": true`. An unforced renew leaves
+it waiting, because it may turn out to be a no-op.
+
+<!-- request: PUT /api/certificates/<domain>/pending-reissue -->
+```json
+{
+  "san_domains": ["www.example.com", "api.example.com"]
+}
+```
+
+<!-- response: PUT /api/certificates/<domain>/pending-reissue 200 -->
+```json
+{
+  "message": "Changes saved for example.com: the next renewal applies them",
+  "domain": "example.com"
+}
+```
+
+The fields are those of the reissue, with the same meaning for an omitted one;
+`csr` is refused (a CSR is a key rotation, to run now), as is any edit of a
+certificate issued from a CSR, and `async` is ignored.
+The certificate's answer lists what is waiting as `pending_reissue`: the
+configuration it will be reissued with, `null` when nothing waits.
+
+<!-- illustration: one field of a certificate's answer -->
+```json
+"pending_reissue": {
+  "dns_provider": "cloudflare",
+  "account_id": "default",
+  "ca_provider": "letsencrypt",
+  "ca_account_id": null,
+  "domain_alias": null,
+  "alias_dns_provider": null,
+  "san_domains": ["www.example.com", "api.example.com"],
+  "challenge_type": "dns-01",
+  "key_type": null,
+  "key_size": null,
+  "elliptic_curve": null,
+  "acme_profile": null
+}
+```
+
+- Saving again replaces the edit. It is checked when it is saved, not again
+  when it is applied: an edit whose DNS account has been removed since fails
+  the renewal like any other cause, the certificate keeps being served, and
+  the edit stays for the next attempt.
+- A reissue run meanwhile (`POST .../reissue`, or the dashboard's Edit &
+  Reissue) supersedes it.
+- With automatic renewal switched off for the certificate, only a forced renew
+  applies it.
+- The names that wait count among the certificate's names: a key restricted
+  to domains needs every one of them in its scope to read, replace, discard or
+  apply the edit, and an external certificate cannot be imported for one.
+- A certificate with no private key left is not reissued for its edit: whether
+  the sweep reissues it stays `auto_reissue_keyless`'s to say, and that reissue
+  then takes the edit with it.
+- `DELETE /api/certificates/<domain>/pending-reissue` discards it, and answers
+  404 `NO_PENDING_REISSUE` when nothing waits.
+
+**Errors**: those of the reissue before issuance: 404 `CERTIFICATE_NOT_FOUND`,
+403 scope, 400 `CERTIFICATE_REISSUE_REJECTED`, 409 operation in progress,
+`EXTERNAL_CERTIFICATE` or `NAMES_ALREADY_MANAGED`. Since API contract **2.98**.
 
 #### ACME profiles
 

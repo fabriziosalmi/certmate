@@ -502,11 +502,21 @@
                             <i aria-hidden="true" class="fas fa-shield-alt mr-1 text-muted"></i>
                             SSL certificates with automatic renewal
                         </div>
-                        <button type="submit"
-                                class="btn btn-primary w-full sm:w-auto sm:ml-auto">
-                            <i aria-hidden="true" class="fas fa-magic mr-2"></i>
-                            Create Certificate
-                        </button>
+                        <div class="flex flex-col sm:flex-row gap-2 w-full sm:w-auto sm:ml-auto">
+                            <!-- Edit mode only (setReissueFormMode): the edit is saved
+                                 and the next renewal applies it, where each order costs. -->
+                            <button type="button" id="reissue-later-btn" data-click="saveReissueForLater"
+                                    class="btn btn-secondary w-full sm:w-auto hidden"
+                                    title="Saves the changes without ordering a certificate: the next renewal applies them">
+                                <i aria-hidden="true" class="fas fa-clock mr-2"></i>
+                                Save for Next Renewal
+                            </button>
+                            <button type="submit"
+                                    class="btn btn-primary w-full sm:w-auto">
+                                <i aria-hidden="true" class="fas fa-magic mr-2"></i>
+                                Create Certificate
+                            </button>
+                        </div>
                     </div>
                     
                     <!-- Help pointer (replaced Quick Tips bullets that

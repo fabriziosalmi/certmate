@@ -357,6 +357,15 @@ def create_api_models(api):
                 'and the CA issued its default profile instead, UTC; null '
                 'otherwise. Added in API contract 2.41.'
             )),
+        'pending_reissue': fields.Raw(
+            description=(
+                'The edit saved by PUT /api/certificates/<domain>/pending-reissue, which '
+                'the next renewal applies: the configuration it will be reissued with (san_domains, '
+                'dns_provider, account_id, ca_provider, ca_account_id, '
+                'challenge_type, domain_alias, alias_dns_provider, key_type, '
+                'key_size, elliptic_curve, acme_profile). Null when nothing is '
+                'waiting. Added in API contract 2.98.'
+            )),
         'ip_address': fields.String(
             description=(
                 'The IPv4 address an IP-address certificate is for (#1130), '

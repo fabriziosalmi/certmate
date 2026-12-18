@@ -227,9 +227,13 @@ def _ca_account_in_use(managers, settings_manager, settings, provider, account_i
         domains.update(path.name for path in iter_cert_domain_dirs(cert_dir))
     for domain in domains:
         metadata = service.read_metadata(domain) if domain else {}
-        if (metadata.get('ca_provider') == provider and
-                (metadata.get('ca_account_id') or 'default') == account_id):
-            return True
+        # The edit waiting for the next renewal too: that renewal would fail
+        # on an account deleted from under it.
+        pending = metadata.get('pending_reissue')
+        for uses in (metadata, pending if isinstance(pending, dict) else {}):
+            if (uses.get('ca_provider') == provider and
+                    (uses.get('ca_account_id') or 'default') == account_id):
+                return True
     return False
 
 

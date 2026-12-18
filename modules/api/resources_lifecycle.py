@@ -39,6 +39,34 @@ def _refusal(error):
     return {'error': str(error), 'code': 'DOMAIN_OUT_OF_SCOPE'}, 403
 
 
+def reissue_request(domain, data, user):
+    """The prepare_reissue arguments a reissue body asks for.
+
+    One reading of the body for the reissue and for the edit saved for the next
+    renewal (resources_pending_reissue), so the two cannot come to disagree on
+    what a field means.
+    """
+    return dict(
+        domain=domain,
+        san_domains=data.get('san_domains'),
+        dns_provider=data.get('dns_provider'),
+        account_id=data.get('account_id'),
+        ca_provider=data.get('ca_provider'),
+        ca_account_id=data.get('ca_account_id'),
+        challenge_type=data.get('challenge_type'),
+        domain_alias=data.get('domain_alias'),
+        alias_dns_provider=data.get('alias_dns_provider'),
+        key_type=data.get('key_type'),
+        key_size=data.get('key_size'),
+        elliptic_curve=data.get('elliptic_curve'),
+        acme_profile=data.get('acme_profile'),
+        csr_pem=data.get('csr'),
+        user=user,
+        ip_address=request.remote_addr,
+        audit_ctx=audit_context_from_request(),
+    )
+
+
 def _renew_message(domain, result, renewed):
     """The renew answer's `message`: a renewal, or why nothing was replaced.
 
@@ -416,25 +444,7 @@ def create_lifecycle_resources(api, models, ctx: ApiContext) -> dict:
                     return {'error': err, 'code': 'INVALID_REQUEST'}, 400
                 user = getattr(request, 'current_user', None) or {}
 
-                kwargs = dict(
-                    domain=domain,
-                    san_domains=data.get('san_domains'),
-                    dns_provider=data.get('dns_provider'),
-                    account_id=data.get('account_id'),
-                    ca_provider=data.get('ca_provider'),
-                    ca_account_id=data.get('ca_account_id'),
-                    challenge_type=data.get('challenge_type'),
-                    domain_alias=data.get('domain_alias'),
-                    alias_dns_provider=data.get('alias_dns_provider'),
-                    key_type=data.get('key_type'),
-                    key_size=data.get('key_size'),
-                    elliptic_curve=data.get('elliptic_curve'),
-                    acme_profile=data.get('acme_profile'),
-                    csr_pem=data.get('csr'),
-                    user=user,
-                    ip_address=request.remote_addr,
-                    audit_ctx=audit_context_from_request(),
-                )
+                kwargs = reissue_request(domain, data, user)
 
                 if _wants_async(data) and ctx.cert_executor is not None:
                     prepared = ctx.cert_service.prepare_reissue(**kwargs)
