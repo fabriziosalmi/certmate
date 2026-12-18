@@ -4401,10 +4401,11 @@
             var accountOffered = Array.prototype.some.call(
                 document.getElementById('account_select').options || [],
                 function (option) { return option.value === waitingEdit.account_id; });
-            // '' is the provider's default account, asked for by the edit.
-            if (!requestBody.account_id && (waitingEdit.account_id === '' || (waitingEdit.account_id && !accountOffered)) &&
+            // No account in the edit is the provider's default one: said as
+            // '', where nothing sent would be the served certificate's.
+            if (!requestBody.account_id && (!waitingEdit.account_id || !accountOffered) &&
                     requestBody.dns_provider && requestBody.dns_provider === waitingEdit.dns_provider) {
-                requestBody.account_id = waitingEdit.account_id;
+                requestBody.account_id = waitingEdit.account_id || '';
             }
             // '' is that CA's default account: nothing sent would be the
             // served certificate's CA and account.
