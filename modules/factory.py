@@ -1440,6 +1440,8 @@ def setup_api(container: AppContainer, app):
     ns_certificates.add_resource(api_resources['CertificateReissue'], '/<string:domain>/reissue')
     # Every certificate that lost its private key, queued at a pace (#966).
     ns_certificates.add_resource(api_resources['ReissueKeyless'], '/reissue-keyless')
+    # An edit saved for the next renewal to apply, where each order costs.
+    ns_certificates.add_resource(api_resources['PendingReissue'], '/<string:domain>/pending-reissue')
     ns_certificates.add_resource(api_resources['CertificateJobs'], '/jobs')
     ns_certificates.add_resource(api_resources['CertificateJob'], '/jobs/<string:job_id>')
     ns_certificates.add_resource(api_resources['CertificateAutoRenew'], '/<string:domain>/auto-renew')

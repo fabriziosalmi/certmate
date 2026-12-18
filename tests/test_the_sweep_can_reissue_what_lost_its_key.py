@@ -128,7 +128,9 @@ def test_the_reissue_uses_the_configuration_the_metadata_records(tmp_path):
         'dns_provider': 'route53', 'account_id': 'prod', 'ca_provider': 'letsencrypt',
         'ca_account_id': None, 'domain_alias': '_acme.alias.example.net',
         'alias_dns_provider': 'cloudflare', 'challenge_type': 'dns-01',
-        'san_domains': ['www.a.example.com'], 'replace': True}
+        'san_domains': ['www.a.example.com'], 'replace': True,
+        # No edit was waiting for a renewal: one saved since is not dropped.
+        'pending_reissue': {}}
 
 
 def test_a_defect_in_the_reissue_surfaces_instead_of_reading_as_a_failed_reissue(tmp_path):

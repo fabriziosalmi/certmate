@@ -253,6 +253,38 @@ _REISSUE_OWNED_METADATA_KEYS = frozenset({
     'acme_profile', 'acme_profile_withdrawn_at',
 })
 
+# What a deferred edit stores in `pending_reissue`: the create_certificate
+# arguments prepare_reissue resolved. An allowlist, so a metadata.json restored
+# or edited by hand cannot pass anything else into the call.
+PENDING_REISSUE_KEYS = (
+    'email', 'dns_provider', 'account_id', 'ca_provider', 'ca_account_id',
+    'domain_alias', 'alias_dns_provider', 'san_domains', 'challenge_type',
+    'key_type', 'key_size', 'elliptic_curve', 'acme_profile',
+)
+
+
+def _pending_reissue_names(metadata):
+    """The SANs an edit waiting for the next renewal will add.
+
+    They count among the certificate's names before they are issued: a scoped
+    key that could not ask for them cannot read, replace, discard or apply the
+    edit, and an external certificate cannot take one in the meantime.
+    """
+    pending = metadata.get('pending_reissue') if isinstance(metadata, dict) else None
+    sans = pending.get('san_domains') if isinstance(pending, dict) else None
+    return [n for n in sans if isinstance(n, str)] if isinstance(sans, list) else []
+
+
+def _pending_reissue_view(metadata):
+    """The edit waiting for the next renewal as a client sees it, or None.
+
+    Without the contact email: the certificate's answer has never carried it.
+    """
+    pending = metadata.get('pending_reissue')
+    if not isinstance(pending, dict):
+        return None
+    return {k: pending.get(k) for k in PENDING_REISSUE_KEYS if k != 'email'}
+
 # Every key CertMate itself writes into metadata.json. Used as an allowlist
 # when a corrupt file is quarantined and the log names what it still carried:
 # intersecting with this set means no identifier-shaped VALUE found in the
@@ -263,6 +295,8 @@ _KNOWN_METADATA_KEYS = _REISSUE_OWNED_METADATA_KEYS | frozenset({
     'deployment_status', 'key_type', 'key_size', 'elliptic_curve',
     # Operator-written labels (#1043); they survive a reissue like the probe keys.
     'notes', 'tags',
+    # An edit saved for the next renewal (create_certificate drops it on a reissue).
+    'pending_reissue',
 })
 
 # What the renewal sweep last heard from the CA's ARI endpoint about one
@@ -1654,7 +1688,7 @@ class CertificateManager:
             _fsync_directory(self.cert_dir)
         return self._commit_certificate(domain, cert_files, metadata)
 
-    def _merge_reissue_metadata(self, domain: str, issuance: dict) -> dict:
+    def _merge_reissue_metadata(self, domain: str, issuance: dict, keep_pending: bool = False) -> dict:
         """Carry forward the metadata a reissue does not own (#421).
 
         `create_certificate` builds `issuance` from the issuance parameters
@@ -1670,10 +1704,15 @@ class CertificateManager:
         including keys a future version adds. The alias pair IS owned, so a
         reissue that drops the alias clears it rather than inheriting the old
         value from disk.
+
+        The edit saved for the next renewal (`pending_reissue`) goes unless
+        *keep_pending*: a reissue applies it or supersedes it, while a renewal
+        that only re-runs issuance (a CSR, a first import) leaves it waiting.
         """
         preserved = {
             k: v for k, v in self._load_metadata(domain).items()
             if k not in _REISSUE_OWNED_METADATA_KEYS
+            and (keep_pending or k != 'pending_reissue')
         }
         if not preserved:
             return issuance
@@ -2391,6 +2430,7 @@ class CertificateManager:
             raise CertificateNamesUnknown(domain)
         if isinstance(recorded, list):
             names.extend(n for n in recorded if isinstance(n, str))
+        names.extend(_pending_reissue_names(metadata))
         if certificate is not None:
             names.extend(csr_domains(certificate))
             # Its addresses too: an external certificate may name its host by
@@ -2958,6 +2998,8 @@ class CertificateManager:
                 # CA no longer offers it (the CA's default was issued instead).
                 'acme_profile': metadata.get('acme_profile'),
                 'acme_profile_withdrawn_at': metadata.get('acme_profile_withdrawn_at'),
+                # An edit saved to be applied at the next renewal, or None.
+                'pending_reissue': _pending_reissue_view(metadata),
                 # The address an IP certificate is for (#1130), read off its
                 # name; null for a domain certificate.
                 'ip_address': ip_for_cert_name(domain),
@@ -3015,6 +3057,7 @@ class CertificateManager:
             'renews_at': None,
             'acme_profile': metadata.get('acme_profile'),
             'acme_profile_withdrawn_at': metadata.get('acme_profile_withdrawn_at'),
+            'pending_reissue': _pending_reissue_view(metadata),
             'ip_address': ip_for_cert_name(domain),
             'host': certificate_host(domain, metadata),
         }
@@ -3597,7 +3640,7 @@ class CertificateManager:
             return ''
         return f"\n\n{sentence}" if sentence else ''
 
-    def create_certificate(self, domain, email, dns_provider=None, dns_config=None, account_id=None, staging=False, ca_provider=None, ca_account_id=None, domain_alias=None, alias_dns_provider=None, san_domains=None, challenge_type=None, key_type=None, key_size=None, elliptic_curve=None, replace=False, csr_pem=None, *, renewal=False, acme_profile=None, imported_renewal_force=None, host=None):
+    def create_certificate(self, domain, email, dns_provider=None, dns_config=None, account_id=None, staging=False, ca_provider=None, ca_account_id=None, domain_alias=None, alias_dns_provider=None, san_domains=None, challenge_type=None, key_type=None, key_size=None, elliptic_curve=None, replace=False, csr_pem=None, *, renewal=False, acme_profile=None, imported_renewal_force=None, host=None, pending_reissue=None):
         """Create SSL certificate using configurable CA with DNS challenge
 
         Args:
@@ -3648,6 +3691,10 @@ class CertificateManager:
                 None keeps ordinary issuance behavior, including renewal=True.
                 False resolves import metadata under the lock and checks the due date;
                 True does the same but bypasses the due-date gate.
+            pending_reissue: Keyword-only; the edit saved for the next renewal
+                that this renewal applies. Checked against the metadata under
+                the issuance lock, and dropped by the write that records the
+                new certificate.
             host: Keyword-only; for a new certificate named apart from its
                 domain (#1149), the domain it is for: the CA is asked for it,
                 ``domain`` is the name, and the metadata records it as
@@ -3729,6 +3776,7 @@ class CertificateManager:
         artifacts = _IssuanceArtifacts()
 
         try:
+            self._refuse_changed_pending_reissue(domain, pending_reissue)
             if imported_renewal_force is not None:
                 # First import renewal: resolve under the issuance lock so a concurrent
                 # config edit is honored and two renewals cannot buy two certificates.
@@ -3968,7 +4016,8 @@ class CertificateManager:
             # A reissue merges FIRST: the merge reads what is on disk, and the
             # store below rewrites it (see _commit_certificate).
             if replace:
-                metadata = self._merge_reissue_metadata(domain, metadata)
+                metadata = self._merge_reissue_metadata(
+                    domain, metadata, keep_pending=renewal and pending_reissue is None)
             if renewal:
                 # A renewal, not a new certificate: it keeps the day it was
                 # created and says when it was renewed. Every CSR renewal used
@@ -4164,8 +4213,64 @@ class CertificateManager:
         has_keys = any(archive.glob('privkey*.pem'))
         return has_certs and not has_keys
 
+    def _refuse_changed_pending_reissue(self, domain, expected):
+        """Under the issuance lock: the edit being applied is still the one saved.
+
+        It was read before the lock was taken. One replaced or discarded since
+        must not be ordered, nor its replacement dropped with it: the renewal
+        stops as a busy domain does, and the next one reads the edit again.
+        ``{}`` expects none, for the sweep's reissue from metadata, which would
+        drop one saved in between; None asks nothing.
+        """
+        if expected is not None and (self._load_metadata(domain).get('pending_reissue') or {}) != expected:
+            raise DomainOperationInProgress(domain)
+
+    def _renew_with_pending_reissue(self, domain, pending):
+        """Renew by reissuing with the edit saved for this renewal.
+
+        One order instead of a renewal and a reissue, which is the point of
+        deferring with a CA that charges for each. create_certificate checks
+        under its lock that the edit is still the one read here, and drops it
+        with the write that records the new certificate; a failure leaves it
+        for the next attempt, and the old certificate keeps being served.
+        Returns the renewal's shape.
+        """
+        try:
+            result = self.create_certificate(
+                domain=domain, replace=True, renewal=True, pending_reissue=pending,
+                **{key: pending.get(key) for key in PENDING_REISSUE_KEYS})
+        except ValueError as e:
+            # A configuration that stopped being usable since it was saved (a
+            # DNS account removed). Said as a renewal that failed, with what to
+            # do, where a ValueError reads as a fault in CertMate.
+            raise RuntimeError(
+                f'The changes waiting for this renewal cannot be applied: {e}. '
+                f'Save them again or discard them.') from e
+        logger.info("Renewed %s with the changes that were waiting for this renewal",
+                    scrub_log_value(domain))
+        return {
+            'success': True,
+            'renewed': True,
+            'domain': domain,
+            'message': 'Certificate renewed with its pending changes',
+            'dns_provider': result.get('dns_provider'),
+            # None when it stored cleanly, as on the certificate's own answer.
+            'storage_warning': result.get('storage_warning'),
+        }
+
     def _renew_without_lineage(self, domain, force):
-        """CSR certificates and new imports need issuance, not `certbot renew`."""
+        """What needs issuance, not `certbot renew`: an edit saved for this
+        renewal, CSR certificates and new imports. None for the ordinary path."""
+        # An edit saved for the next renewal rides on this one. Only a renewal
+        # that is certain to reach the CA: an unforced one may be a no-op, and
+        # applying the edit there would be the order the operator deferred.
+        # Not for a certificate with no key left: whether the sweep may reissue
+        # that one is the operator's switch (auto_reissue_keyless), and the
+        # ordinary path asks it; _reissue_from_metadata then takes the edit.
+        pending = self._load_metadata(domain).get('pending_reissue')
+        if (force and isinstance(pending, dict)
+                and not self._lineage_lost_its_key(certificate_dir(self.cert_dir, domain), domain)):
+            return self._renew_with_pending_reissue(domain, pending)
         # A CSR-only certificate has no certbot lineage, so `certbot renew`
         # will never touch it — certbot says so on issuance: "Certificates
         # created using --csr will not be renewed automatically by Certbot. You
@@ -5179,6 +5284,10 @@ class CertificateManager:
         after the restore that made it necessary.
         """
         metadata = self._load_metadata(domain)
+        pending = metadata.get('pending_reissue')
+        if isinstance(pending, dict):
+            # This reissue reaches the CA: the edit waiting for one goes with it.
+            return self._renew_with_pending_reissue(domain, pending)
         email = metadata.get('email') or self.settings_manager.load_settings().get('email')
         return self.create_certificate(
             domain=domain,
@@ -5192,6 +5301,7 @@ class CertificateManager:
             challenge_type=metadata.get('challenge_type'),
             san_domains=metadata.get('san_domains') or None,
             replace=True,
+            pending_reissue={},
         )
 
     def _renew_if_due(self, domain, settings, summary):

@@ -1024,6 +1024,18 @@ METADATA_SCHEMA_VERSION = 1
 #                                   statuses; the answer can take longer, about
 #                                   a second per domain asked, at most 100.
 #
+#   PUT, DELETE /api/certificates/<domain>/pending-reissue
+#                                   new endpoint: PUT takes the reissue body
+#                                   (no `csr`, no `async`), validates it and
+#                                   saves it, and the next renewal that
+#                                   reaches the CA reissues with it, so a CA
+#                                   that charges for each order is asked once.
+#                                   The certificate's answer carries
+#                                   `pending_reissue`; DELETE discards the edit
+#                                   (404 NO_PENDING_REISSUE when there is
+#                                   none). 2.98, MINOR: a new endpoint and a
+#                                   response field.
+#
 # Bump the MINOR when the surface grows in a way a caller can ignore: a new
 # endpoint, a new field on a response, a new optional request field. Bump the
 # MAJOR when something a caller may depend on goes away or changes meaning: an
@@ -1048,7 +1060,7 @@ METADATA_SCHEMA_VERSION = 1
 # snapshot lists these), a route with no 2xx answer (listed with its reason), the
 # dashboard's /api/web/ calls, or a change of MEANING with the structure
 # unchanged: for those, read the rule and move the number yourself.
-API_CONTRACT_VERSION = '2.97'
+API_CONTRACT_VERSION = '2.98'
 
 # Protocols the deployment probe can speak. A domain fact, not an API one: the
 # service validates against it and modules/api/tls_probe drives it (#672 — it

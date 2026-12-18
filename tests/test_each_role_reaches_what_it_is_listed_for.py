@@ -81,6 +81,7 @@ OPERATOR_ACTS = VIEWER_ACTS | {
     'POST /api/certificates/create', 'POST /api/certificates/import', 'POST /api/certificates/<X>/renew',
     'POST /api/certificates/<X>/reissue', 'POST /api/certificates/<X>/replace',
     'POST /api/certificates/reissue-keyless',
+    'PUT /api/certificates/<X>/pending-reissue', 'DELETE /api/certificates/<X>/pending-reissue',
     'PATCH /api/certificates/<X>', 'PUT /api/certificates/<X>/auto-renew',
     'POST /api/client-certs/create', 'POST /api/client-certs/batch',
     'POST /api/client-certs/<X>/renew',

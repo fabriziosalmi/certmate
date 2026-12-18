@@ -37,8 +37,8 @@ from .utils import (cert_name_for_ip, ip_for_cert_name, is_ip_identifier, utc_no
                     validate_key_options)
 from .domain_paths import certificate_dir
 from .domain_entries import entry_domain, entry_external, normalize_entry
-from .certificates import (DNS_ALIAS_SUPPORTED_PROVIDERS, CertificateNamesUnknown, ExternalCertificate,
-                           ReplacementRefused, ip_certificate_refusal)
+from .certificates import (DNS_ALIAS_SUPPORTED_PROVIDERS, PENDING_REISSUE_KEYS, CertificateNamesUnknown,
+                           ExternalCertificate, ReplacementRefused, _resolve_all_domains, ip_certificate_refusal)
 from .inventory_sources import collect_domain_sources
 
 logger = logging.getLogger(__name__)
@@ -1415,6 +1415,56 @@ class CertificateService:
             '_settings_dns_provider': settings.get('dns_provider'),
             '_audit_ctx': audit_ctx,
         }
+
+    def defer_reissue(self, **request):
+        """Save an edit to be applied at the next renewal, not now. Takes what
+        :meth:`prepare_reissue` takes, and refuses what it refuses.
+
+        A CA that charges for each order makes an early reissue cost money:
+        the edit is kept in the certificate's metadata and the next renewal
+        that reaches the CA (the sweep's, or a forced one) reissues with it.
+        Saving again replaces the edit; a reissue applies or supersedes it.
+        Raises ``ValueError`` for a CSR, which is a key rotation to run now,
+        and for a CSR-only certificate: its renewal re-submits the stored CSR,
+        and a reissue without one would issue a key the device does not hold.
+        """
+        if request.get('csr_pem') is not None:
+            raise ValueError('A reissue from a CSR cannot be deferred')
+        ok, domain = validate_certificate_name((request.get('domain') or '').strip())
+        if not ok:
+            raise ValueError(f'Invalid domain: {domain}')
+        self._enforce_scope(domain, 'reissue', request.get('user'), request.get('ip_address'))
+        # Prepared under the lock it is saved under: an edit resolved against
+        # the certificate as it was before a reissue that was running would
+        # schedule that reissue's undoing.
+        with self._certs.domain_lock(domain):
+            prepared = self.prepare_reissue(**request)
+            # What issuance would refuse for the names, refused now: an edit
+            # that cannot be issued would fail every renewal until someone
+            # looked, with the certificate running out behind it.
+            _resolve_all_domains(self._certs.certificate_host(domain),
+                                 prepared['san_domains'], prepared['challenge_type'])
+            metadata = self.read_metadata(domain)
+            if metadata.get('key_management') == 'external':
+                raise ValueError('A certificate issued from a CSR cannot have an edit deferred: '
+                                 'reissue it with its new CSR instead')
+            metadata['pending_reissue'] = {key: prepared.get(key) for key in PENDING_REISSUE_KEYS}
+            self._certs.write_metadata(domain, metadata)
+        self._audit_emit(prepared.get('_audit_ctx'), 'reissue_deferred', domain, 'success', details={
+            'ca_provider': prepared.get('ca_provider'),
+            'san_count': len(prepared.get('san_domains') or []),
+        })
+
+    def cancel_deferred_reissue(self, *, domain, user=None, ip_address=None, audit_ctx=None):
+        """Drop the edit saved for the next renewal; False when there was none."""
+        with self._certs.domain_lock(domain):
+            self._enforce_certificate_scope(domain, 'reissue', user, ip_address)
+            metadata = self.read_metadata(domain)
+            if metadata.pop('pending_reissue', None) is None:
+                return False
+            self._certs.write_metadata(domain, metadata)
+        self._audit_emit(audit_ctx, 'reissue_deferral_cancelled', domain, 'success')
+        return True
 
     def resolve_ca_email(self, settings, ca_provider, ca_account_id):
         """Return the issuance email, or refuse the missing CA/email before work starts."""

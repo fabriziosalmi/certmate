@@ -197,6 +197,15 @@ def certificates(plan):
     plan.certbot.fail_with()
     call('post', '/api/certificates/<domain>/reissue', path=f'{detail}/reissue', body={})
     call('post', '/api/certificates/<domain>/reissue', path=f'/api/certificates/{UNKNOWN}/reissue', body={})
+    pending = f'{detail}/pending-reissue'
+    call('put', '/api/certificates/<domain>/pending-reissue', path=pending,
+         body={'san_domains': ['www.shop.example.test', 'api.shop.example.test']})              # saved, not issued
+    call('get', '/api/certificates')                                                            # pending_reissue
+    call('put', '/api/certificates/<domain>/pending-reissue', path=pending, body={'san_domains': 'www'})   # 400
+    call('put', '/api/certificates/<domain>/pending-reissue',
+         path=f'/api/certificates/{UNKNOWN}/pending-reissue', body={})
+    call('delete', '/api/certificates/<domain>/pending-reissue', path=pending)                  # discarded
+    call('delete', '/api/certificates/<domain>/pending-reissue', path=pending)                  # 404, none left
     call('post', '/api/certificates/<domain>/deploy', path=f'{detail}/deploy', body={})         # nothing configured
     call('post', '/api/deploy/config',
          body={'enabled': True, 'domain_hooks': {},

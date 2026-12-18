@@ -1877,11 +1877,19 @@
                 (roleAtLeast('operator') && !external
                     ? actIcon('renewCertificate', [cert.domain], 'fa-sync-alt', 'Renew certificate', 'Renew') +
                       actIcon('renewCertificate', [cert.domain, true], 'fa-bolt', 'Force renew', 'Force renew') +
-                      actIcon('startEditReissue', [cert.domain], 'fa-pen', 'Edit & reissue', 'Edit &amp; reissue')
+                      actIcon('startEditReissue', [cert.domain], 'fa-pen', 'Edit & reissue', 'Edit &amp; reissue') +
+                      (cert.pending_reissue
+                          ? actIcon('discardPendingReissue', [cert.domain], 'fa-clock-rotate-left', 'Discard the changes waiting for the next renewal', 'Discard pending changes')
+                          : '')
                     : '') +
                 actIcon('downloadCertificate', [cert.domain], 'fa-download', 'Download certificate', 'Download') +
                 actIcon('copyCurlCommand', [cert.domain], 'fa-code', 'Show API command', 'API command') +
                 '</div>' +
+                (cert.pending_reissue
+                    ? '<p class="mt-3 text-sm text-warning-fg" data-pending-reissue><i aria-hidden="true" class="fas fa-clock mr-1"></i>' +
+                      'Changes are saved and waiting: the next renewal reissues with ' +
+                      escapeHtml([cert.host || cert.domain].concat(cert.pending_reissue.san_domains || []).join(', ')) + '.</p>'
+                    : '') +
                 (roleAtLeast('admin')
                     ? '<div class="mt-4 pt-4 border-t border-border">' +
                       actIconDanger('deleteCertificate', [cert.domain], 'fa-trash-alt', 'Delete certificate', 'Delete') +
@@ -2466,6 +2474,24 @@
             'as a share-safe backup restores them. They cannot be renewed, only reissued, and a reissue creates a new key that deploy hooks will ship.</span>' +
             action + '</div>';
         banner.classList.remove('hidden');
+    }
+
+    // Drops the edit a deferred Edit & Reissue saved for the next renewal.
+    function discardPendingReissue(domain) {
+        fetch('/api/certificates/' + encodeURIComponent(domain) + '/pending-reissue', {
+            method: 'DELETE',
+            headers: API_HEADERS,
+            credentials: 'same-origin'
+        }).then(function (response) {
+            return response.json().then(function (body) {
+                if (response.ok) showMessage('Pending changes discarded for ' + domain + '.', 'success');
+                else showMessage(body.error || ('Could not discard the pending changes (HTTP ' + response.status + ')'), 'error');
+            });
+        }).catch(function (error) {
+            showMessage('Could not discard the pending changes: ' + error.message, 'error');
+        }).finally(function () {
+            loadCertificates().then(function () { refreshOpenDetail(domain); });
+        });
     }
 
     function reissueKeyless() {
@@ -3537,6 +3563,12 @@
             showMessage('Certificate data is not loaded yet. Refresh and try again.', 'error');
             return;
         }
+        // An edit already waiting for the next renewal is what the form
+        // shows: saving again replaces it, and starting from the certificate
+        // would drop the names it added.
+        // Except a profile the edit left alone (null: keep the certificate's).
+        cert = Object.assign({}, cert, cert.pending_reissue,
+            (cert.pending_reissue || {}).acme_profile == null ? { acme_profile: cert.acme_profile } : {});
         resetCertificateImport();
         reissueEditingDomain = domain;
         reissueKnowsAccounts = caAccountsLoaded;
@@ -3605,6 +3637,18 @@
 
         applyIpAddressMode();
         setReissueFormMode(true, domain);
+        // The key the waiting edit asks for, or none: saving again must not
+        // drop a re-key it carried, nor pick up one left in the create form.
+        var waiting = cert.pending_reissue || {};
+        var deferBox = document.getElementById('reissue-defer');
+        var keyType = document.getElementById('cert_key_type');
+        if (deferBox) deferBox.checked = !!cert.pending_reissue;
+        if (keyType) {
+            keyType.value = waiting.key_type || '';
+            if (waiting.key_size) document.getElementById('cert_key_size').value = waiting.key_size;
+            if (waiting.elliptic_curve) document.getElementById('cert_elliptic_curve').value = waiting.elliptic_curve;
+            toggleCertKeyOptions();
+        }
     }
 
     function setReissueFormMode(editing, domain) {
@@ -3642,7 +3686,12 @@
                 form.insertBefore(banner, form.firstChild);
             }
             banner.innerHTML = '<span><i aria-hidden="true" class="fas fa-pen mr-2"></i>Editing <strong>' + escapeHtml(domain) + '</strong>: submitting reissues the certificate in place. The current certificate keeps serving until the reissue succeeds; the key shape is preserved unless explicitly changed.</span>' +
-                '<button type="button" data-click="cancelEditReissue" class="shrink-0 px-3 py-1 border border-warning-line rounded-md text-xs font-medium hover:bg-amber-100 dark:hover:bg-amber-900/40">Cancel edit</button>';
+                '<button type="button" data-click="cancelEditReissue" class="shrink-0 px-3 py-1 border border-warning-line rounded-md text-xs font-medium hover:bg-amber-100 dark:hover:bg-amber-900/40">Cancel edit</button>' +
+                // A CA that charges for each order: the edit waits for the
+                // renewal, which applies it (PUT .../pending-reissue).
+                '<label class="w-full flex items-center gap-2"><input type="checkbox" id="reissue-defer" class="rounded border-border">' +
+                '<span>Apply at the next renewal instead of reissuing now (nothing is ordered from the CA today)</span></label>';
+            banner.classList.add('flex-wrap');
             if (submitBtn) {
                 if (!submitBtn.dataset.createHtml) {
                     submitBtn.dataset.createHtml = submitBtn.innerHTML;
@@ -3683,6 +3732,9 @@
         document.getElementById('ca_account_id').value = '';
         var profileReset = document.getElementById('cert_acme_profile');
         if (profileReset) profileReset.value = '';
+        // The key a waiting edit asked for was put in the form: not the next create's.
+        var keyReset = document.getElementById('cert_key_type');
+        if (keyReset) { keyReset.value = ''; toggleCertKeyOptions(); }
         var aliasField = document.getElementById('dns_alias_domain');
         if (aliasField) { aliasField.value = ''; }
         updateDnsAliasHelp();
@@ -4227,9 +4279,12 @@
             submitBtn.innerHTML = '<i aria-hidden="true" class="fas fa-spinner fa-spin mr-2"></i>Creating...';
         }
 
+        // Read before the form is locked: the edit waits for the next renewal.
+        var deferBox = document.getElementById('reissue-defer');
+        var deferred = !!(editingDomain && deferBox && deferBox.checked);
         var progressInterval = showLoadingModal(
-            (editingDomain ? 'Reissuing Certificate for ' : 'Creating Certificate for ') + domainsDisplay,
-            'Validating domain ownership and generating certificate...'
+            (deferred ? 'Saving changes for ' : editingDomain ? 'Reissuing Certificate for ' : 'Creating Certificate for ') + domainsDisplay,
+            deferred ? 'Checking the new configuration...' : 'Validating domain ownership and generating certificate...'
         );
 
         var requestBody = editingDomain ? {} : { domain: domain };
@@ -4321,13 +4376,14 @@
         // A server with no async executor ignores the flag and replies
         // synchronously, which the 202-vs-200 branch below handles.
         requestBody.async = true;
+        if (deferred) delete requestBody.async;
 
         var submitEndpoint = editingDomain
-            ? '/api/certificates/' + encodeURIComponent(editingDomain) + '/reissue'
+            ? '/api/certificates/' + encodeURIComponent(editingDomain) + (deferred ? '/pending-reissue' : '/reissue')
             : '/api/certificates/create';
 
         fetch(submitEndpoint, {
-            method: 'POST',
+            method: deferred ? 'PUT' : 'POST',
             headers: API_HEADERS,
             body: JSON.stringify(requestBody)
         }).then(function (response) {
@@ -4340,7 +4396,9 @@
                     return;
                 }
                 if (response.ok && result.success !== false) {
-                    showMessage('Certificate ' + (editingDomain ? 'reissued' : 'created') + ' successfully for ' + domainsDisplay + '!', 'success');
+                    showMessage(deferred
+                        ? 'Changes saved for ' + domainsDisplay + ': the next renewal applies them.'
+                        : 'Certificate ' + (editingDomain ? 'reissued' : 'created') + ' successfully for ' + domainsDisplay + '!', 'success');
                     if (editingDomain) {
                         cancelEditReissue();
                     } else {
@@ -4360,7 +4418,7 @@
                     }
                     showMessage(errorMsg, 'error', {
                         errorContext: {
-                            endpoint: 'POST ' + submitEndpoint,
+                            endpoint: (deferred ? 'PUT ' : 'POST ') + submitEndpoint,
                             status: response.status,
                             code: result.code,
                             message: result.error || result.message,
@@ -4373,7 +4431,7 @@
             console.error('Error creating certificate:', error);
             showMessage('Failed to ' + (editingDomain ? 'reissue' : 'create') + ' certificate. Please check your network connection and try again.', 'error', {
                 errorContext: {
-                    endpoint: 'POST ' + submitEndpoint,
+                    endpoint: (deferred ? 'PUT ' : 'POST ') + submitEndpoint,
                     status: 0,
                     code: 'NETWORK_ERROR',
                     message: (error && error.message) || 'network error'
@@ -5396,6 +5454,7 @@
     window.copyAliasValueToClipboard = copyAliasValueToClipboard;
     window.retryCreateJob = retryCreateJob;
     window.dismissPendingJob = dismissPendingJob;
+    window.discardPendingReissue = discardPendingReissue;
     window.flashCertRow = flashCertRow;
     window.setCertificateSearch = setCertificateSearch;
     // What the page's controls may ask for by name (`data-click`, `data-change`,
@@ -5405,7 +5464,7 @@
         'checkAllDeploymentStatuses', 'checkDnsAliasForCertificate',
         'clearDebugConsole', 'clearFilters', 'closeCertDetail', 'closeReplaceCertificate', 'copyAliasValueToClipboard',
         'copyCurlCommand', 'copyDetailDomain', 'copyFromModal', 'deleteCertificate',
-        'dismissPendingJob', 'downloadCertificate', 'exportAllCertificates',
+        'discardPendingReissue', 'dismissPendingJob', 'downloadCertificate', 'exportAllCertificates',
         'invalidateAllCache', 'loadCertificates', 'openReplaceCertificate', 'reissueKeyless', 'renewCertificate',
         'retryCreateJob', 'runDeployHooks', 'setCertificateSearch', 'setStatusFilter', 'showCacheStats',
         'sortCertificates', 'startEditReissue', 'submitReplaceCertificate', 'toggleCertificateImport', 'toggleAdvancedOptions', 'toggleAutoRenew',
