@@ -178,6 +178,24 @@ def test_an_alias_through_a_provider_that_cannot_do_it_is_refused_when_it_is_sav
     assert 'pending_reissue' not in _metadata(tmp_path)
 
 
+def test_the_ca_account_an_edit_waits_for_is_in_use(tmp_path):
+    """Deleting it would fail every renewal until someone looked."""
+    from modules.web.settings_routes import _ca_account_in_use
+
+    service = MagicMock()
+    service.read_metadata.return_value = {
+        'ca_provider': 'letsencrypt', 'ca_account_id': None,
+        'pending_reissue': {'ca_provider': 'private_ca', 'ca_account_id': 'b'}}
+    settings = {'domains': [DOMAIN]}
+
+    def in_use(provider, account):
+        return _ca_account_in_use({'cert_service': service}, MagicMock(), settings, provider, account)
+
+    assert in_use('private_ca', 'b')
+    assert in_use('letsencrypt', 'default')
+    assert not in_use('private_ca', 'a')
+
+
 def test_an_unforced_renewal_leaves_the_edit_waiting(tmp_path):
     _, mgr, shell = _deferred(tmp_path)
 
