@@ -1452,8 +1452,11 @@ class CertificateService:
             if metadata.get('key_management') == 'external':
                 raise ValueError('A certificate issued from a CSR cannot have an edit deferred: '
                                  'reissue it with its new CSR instead')
+            replaced = metadata.get('pending_reissue') is not None
             metadata['pending_reissue'] = {key: prepared.get(key) for key in PENDING_REISSUE_KEYS}
             self._certs.write_metadata(domain, metadata)
+            if replaced:
+                self._certs.forget_renewal_failure(domain)
         self._audit_emit(prepared.get('_audit_ctx'), 'reissue_deferred', domain, 'success', details={
             'ca_provider': prepared.get('ca_provider'),
             'san_count': len(prepared.get('san_domains') or []),
@@ -1473,6 +1476,9 @@ class CertificateService:
             if metadata.pop('pending_reissue', None) is None:
                 return False
             self._certs.write_metadata(domain, metadata)
+            # A renewal that failed with the edit may name what it added: with
+            # the edit gone, a key scoped to the certificate's names reads it.
+            self._certs.forget_renewal_failure(domain)
         self._audit_emit(audit_ctx, 'reissue_deferral_cancelled', domain, 'success')
         return True
 

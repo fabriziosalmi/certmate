@@ -276,8 +276,12 @@ def test_a_csr_only_certificate_takes_no_deferred_edit(tmp_path):
 def test_the_edit_can_be_discarded_once(tmp_path):
     service, _, _ = _deferred(tmp_path)
 
+    forget = patch.object(service._certs, 'forget_renewal_failure').start()
     assert service.cancel_deferred_reissue(domain=DOMAIN) is True
+    patch.stopall()
     assert 'pending_reissue' not in _metadata(tmp_path)
+    # The failure of a renewal that tried the edit may name what it added.
+    forget.assert_called_once_with(DOMAIN)
     assert service.cancel_deferred_reissue(domain=DOMAIN) is False
 
 
