@@ -3640,9 +3640,7 @@
         // The key the waiting edit asks for, or none: saving again must not
         // drop a re-key it carried, nor pick up one left in the create form.
         var waiting = cert.pending_reissue || {};
-        var deferBox = document.getElementById('reissue-defer');
         var keyType = document.getElementById('cert_key_type');
-        if (deferBox) deferBox.checked = !!cert.pending_reissue;
         if (keyType) {
             keyType.value = waiting.key_type || '';
             if (waiting.key_size) document.getElementById('cert_key_size').value = waiting.key_size;
@@ -3651,9 +3649,23 @@
         }
     }
 
+    // The second button of the edit form: the same submit, with the edit
+    // saved for the next renewal (PUT .../pending-reissue) where each order
+    // costs. The handler reads the flag as it starts; it is cleared here, so a
+    // submit the browser refused for an invalid field leaves nothing behind.
+    var deferNextSubmit = false;
+
+    function saveReissueForLater() {
+        deferNextSubmit = true;
+        document.getElementById('createCertForm').requestSubmit();
+        deferNextSubmit = false;
+    }
+
     function setReissueFormMode(editing, domain) {
         var form = document.getElementById('createCertForm');
         if (!form) return;
+        var laterBtn = document.getElementById('reissue-later-btn');
+        if (laterBtn) laterBtn.classList.toggle('hidden', !editing);
         var accountsNote = document.getElementById('ca-account-unloaded');
         if (accountsNote) accountsNote.classList.toggle('hidden', !(editing && !reissueKnowsAccounts));
         document.getElementById('certificateImportMode').classList.toggle('hidden', editing);
@@ -3685,18 +3697,13 @@
                 banner.className = 'mb-4 p-3 rounded-md bg-warning-surface border border-warning-line text-sm text-warning-fg flex items-center justify-between gap-4';
                 form.insertBefore(banner, form.firstChild);
             }
-            banner.innerHTML = '<span><i aria-hidden="true" class="fas fa-pen mr-2"></i>Editing <strong>' + escapeHtml(domain) + '</strong>: submitting reissues the certificate in place. The current certificate keeps serving until the reissue succeeds; the key shape is preserved unless explicitly changed.</span>' +
-                '<button type="button" data-click="cancelEditReissue" class="shrink-0 px-3 py-1 border border-warning-line rounded-md text-xs font-medium hover:bg-amber-100 dark:hover:bg-amber-900/40">Cancel edit</button>' +
-                // A CA that charges for each order: the edit waits for the
-                // renewal, which applies it (PUT .../pending-reissue).
-                '<label class="w-full flex items-center gap-2"><input type="checkbox" id="reissue-defer" class="rounded border-border">' +
-                '<span>Apply at the next renewal instead of reissuing now (nothing is ordered from the CA today)</span></label>';
-            banner.classList.add('flex-wrap');
+            banner.innerHTML = '<span><i aria-hidden="true" class="fas fa-pen mr-2"></i>Editing <strong>' + escapeHtml(domain) + '</strong>: reissue now to replace the certificate in place, or save the changes for the next renewal, which orders nothing from the CA today. The current certificate keeps serving until a reissue succeeds; the key shape is preserved unless explicitly changed.</span>' +
+                '<button type="button" data-click="cancelEditReissue" class="shrink-0 px-3 py-1 border border-warning-line rounded-md text-xs font-medium hover:bg-amber-100 dark:hover:bg-amber-900/40">Cancel edit</button>';
             if (submitBtn) {
                 if (!submitBtn.dataset.createHtml) {
                     submitBtn.dataset.createHtml = submitBtn.innerHTML;
                 }
-                submitBtn.innerHTML = '<i aria-hidden="true" class="fas fa-sync-alt mr-2"></i>Reissue Certificate';
+                submitBtn.innerHTML = '<i aria-hidden="true" class="fas fa-sync-alt mr-2"></i>Reissue Certificate Now';
             }
         } else {
             if (banner) banner.remove();
@@ -4136,6 +4143,8 @@
 
     document.getElementById('createCertForm').addEventListener('submit', async function (e) {
         e.preventDefault();
+        // Which button asked, read before anything is awaited (saveReissueForLater).
+        var deferred = deferNextSubmit && !!reissueEditingDomain;
 
         // QW-12: gate against duplicate submits. A real-cert issue path can
         // take 30s+ to come back; without this guard, every extra click on
@@ -4235,11 +4244,11 @@
             });
             if (removedSans.length > 0) {
                 var dropConfirmed = await CertMate.confirm(
-                    'Reissuing ' + editingDomain + ' will REMOVE these names from the certificate:\n\n' +
+                    (deferred ? 'The next renewal of ' : 'Reissuing ') + editingDomain + ' will REMOVE these names from the certificate:\n\n' +
                     removedSans.join('\n') +
                     '\n\nClients using the removed names will fail TLS validation once the new certificate is deployed. Continue?',
-                    'Reissue Certificate',
-                    { confirmText: 'Reissue' }
+                    deferred ? 'Save for Next Renewal' : 'Reissue Certificate',
+                    { confirmText: deferred ? 'Save' : 'Reissue' }
                 );
                 if (!dropConfirmed) return;
             }
@@ -4279,9 +4288,6 @@
             submitBtn.innerHTML = '<i aria-hidden="true" class="fas fa-spinner fa-spin mr-2"></i>Creating...';
         }
 
-        // Read before the form is locked: the edit waits for the next renewal.
-        var deferBox = document.getElementById('reissue-defer');
-        var deferred = !!(editingDomain && deferBox && deferBox.checked);
         var progressInterval = showLoadingModal(
             (deferred ? 'Saving changes for ' : editingDomain ? 'Reissuing Certificate for ' : 'Creating Certificate for ') + domainsDisplay,
             deferred ? 'Checking the new configuration...' : 'Validating domain ownership and generating certificate...'
@@ -5455,6 +5461,7 @@
     window.retryCreateJob = retryCreateJob;
     window.dismissPendingJob = dismissPendingJob;
     window.discardPendingReissue = discardPendingReissue;
+    window.saveReissueForLater = saveReissueForLater;
     window.flashCertRow = flashCertRow;
     window.setCertificateSearch = setCertificateSearch;
     // What the page's controls may ask for by name (`data-click`, `data-change`,
@@ -5466,7 +5473,7 @@
         'copyCurlCommand', 'copyDetailDomain', 'copyFromModal', 'deleteCertificate',
         'discardPendingReissue', 'dismissPendingJob', 'downloadCertificate', 'exportAllCertificates',
         'invalidateAllCache', 'loadCertificates', 'openReplaceCertificate', 'reissueKeyless', 'renewCertificate',
-        'retryCreateJob', 'runDeployHooks', 'setCertificateSearch', 'setStatusFilter', 'showCacheStats',
+        'retryCreateJob', 'runDeployHooks', 'saveReissueForLater', 'setCertificateSearch', 'setStatusFilter', 'showCacheStats',
         'sortCertificates', 'startEditReissue', 'submitReplaceCertificate', 'toggleCertificateImport', 'toggleAdvancedOptions', 'toggleAutoRenew',
         'toggleCertKeyOptions', 'toggleDebugConsole', 'toggleDnsProviderVisibility',
         'updateAccountSelection', 'updateCAProviderInfo'
