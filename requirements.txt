@@ -27,7 +27,7 @@ certbot==5.10.0
 # version, so without this line the version would be whatever PyPI served and a
 # clean install would not reproduce the one that was tested.
 acme==5.10.0
-josepy==2.2.0
+josepy==2.4.0
 
 # DNS provider plugins - Major cloud providers
 certbot-dns-cloudflare==5.10.0
@@ -114,7 +114,7 @@ cloudflare==5.8.0                  # Cloudflare API support. certbot-dns-cloudfl
 dns-lexicon==3.25.1                # Provider-neutral DNS API support for alias mode
 
 # Core application dependencies
-urllib3!=2.2.0,>=2.8.0,<3      # CVE-2025-66418, CVE-2025-66471, CVE-2026-21441 (HIGH)
+urllib3!=2.2.0,>=2.8.1,<3      # CVE-2025-66418, CVE-2025-66471, CVE-2026-21441, CVE-2026-141412, CVE-2026-141413, CVE-2026-141414 (HIGH), CVE-2026-141415 (MEDIUM)
 dnspython==2.9.2                   # Used directly: CAA lookups (modules/core/caa.py) and the DNS-alias hook. It used to arrive only through the DNS plugins, so a plugin dropping it would have taken our own code with it.
 requests==2.34.2
 tldextract==5.4.0                  # Used directly: the registrable domain for registration expiry (modules/core/domain_registration.py), from its bundled Public Suffix List, offline. Previously only transitive, through dns-lexicon.
