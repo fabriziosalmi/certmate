@@ -307,7 +307,7 @@ jobs:
         exit-code: '1'
 
     - name: Upload Trivy scan results to GitHub Security tab
-      uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934  # v4.39.5
+      uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c  # v4.39.7
       # Push/tag only. On a pull request the SARIF lands on the PR ref, so the
       # image's long tail of unfixable base-image CVEs (tracked in #403) shows
       # up as new code-scanning alerts and blocks the merge — the
