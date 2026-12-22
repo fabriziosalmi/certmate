@@ -3315,6 +3315,17 @@ access-key fields are not needed; `assume_role_arn` makes it assume that role
 first. Accounts that set neither behave as before. See
 [DNS providers](dns-providers.md#aws-route53).
 
+Since API contract **2.100** a Route53 account also takes `hosted_zone_id`
+(optional), the ID of the hosted zone that holds a DNS alias, such as
+`Z0123456789ABCDEFGHIJ` or `/hostedzone/Z0123456789ABCDEFGHIJ`. It is read in DNS
+alias mode only: CertMate writes the alias TXT record to that zone and runs no
+zone lookup, and an issuance whose value is not a hosted zone ID (a zone name,
+say) fails before Lexicon is called. Without it the alias zone comes from a live
+SOA lookup of the alias name; before 2.100 Lexicon guessed it from the registered
+domain, so an alias under a delegated zone was written to the parent zone
+(#1681). See
+[DNS providers](dns-providers.md#multi-master-dns--domain-alias-cname-delegation).
+
 #### Update or remove an account
 
 **Endpoint**: `PUT /api/dns/<provider>/accounts/<account_id>` — admin

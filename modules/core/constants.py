@@ -1050,6 +1050,16 @@ METADATA_SCHEMA_VERSION = 1
 #                                   the rule below calls MAJOR; counted as the
 #                                   fix it is, the precedent being 2.31.
 #
+#   DNS accounts (route53)          take `hosted_zone_id`, optional, read in
+#                                   DNS alias mode only: the alias TXT record
+#                                   goes to that hosted zone and no zone lookup
+#                                   runs. Without it the alias zone comes from
+#                                   a live SOA lookup, where Lexicon guessed it
+#                                   from the registered domain and wrote an
+#                                   alias under a delegated zone to the parent
+#                                   (#1681). 2.100, MINOR: a new optional
+#                                   request field.
+#
 # Bump the MINOR when the surface grows in a way a caller can ignore: a new
 # endpoint, a new field on a response, a new optional request field. Bump the
 # MAJOR when something a caller may depend on goes away or changes meaning: an
@@ -1074,7 +1084,7 @@ METADATA_SCHEMA_VERSION = 1
 # snapshot lists these), a route with no 2xx answer (listed with its reason), the
 # dashboard's /api/web/ calls, or a change of MEANING with the structure
 # unchanged: for those, read the rule and move the number yourself.
-API_CONTRACT_VERSION = '2.99'
+API_CONTRACT_VERSION = '2.100'
 
 # Protocols the deployment probe can speak. A domain fact, not an API one: the
 # service validates against it and modules/api/tls_probe drives it (#672 — it

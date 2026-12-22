@@ -740,6 +740,8 @@ Cloudflare, PowerDNS, and Route53 all use the same request shape:
 }
 ```
 
+For **Route53**, CertMate finds the hosted zone of the alias with a live SOA lookup, so a validation zone delegated below a registered domain, such as `acme-val.example.com` next to `example.com` in the same AWS account, is the zone that receives the TXT record. Where the CertMate host does not see that zone in DNS (split-horizon DNS), or the account also holds a private hosted zone of the same name, set `hosted_zone_id` on the Route53 DNS account to the ID of the hosted zone that holds the alias, for example `Z0123456789ABCDEFGHIJ`. CertMate then writes to that zone and runs no zone lookup; the account needs `route53:GetHostedZone` on it. The field is read in DNS alias mode only: normal issuance with `certbot-dns-route53` picks the most specific public hosted zone by itself.
+
 For ACME-DNS, `domain_alias` must exactly match the configured ACME-DNS `subdomain`/fulldomain. CertMate updates that ACME-DNS record directly and does not attempt cleanup because ACME-DNS stores the latest validation value.
 
 For **RFC2136** (BIND, Technitium, and other dynamic-update servers), `domain_alias` writes the `_acme-challenge.<alias>` TXT into the alias zone with a TSIG-signed dynamic update, using the same `nameserver` / `tsig_key` / `tsig_secret` (and optional `tsig_algorithm`, default HMAC-SHA512) as normal issuance. CertMate discovers the owning zone from the server's SOA, so one TSIG key can serve several zones — including externally-managed domains whose owners only added the delegating CNAME:

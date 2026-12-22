@@ -211,6 +211,64 @@ def test_domain_alias_hook_config_contains_provider_alias_and_is_cleaned_up(tmp_
     assert not captured['path'].exists()
 
 
+@pytest.mark.parametrize('auth_mode', ['access_keys', 'iam_role'])
+def test_route53_hosted_zone_id_reaches_the_alias_hook(tmp_path, auth_mode):
+    """The account's hosted_zone_id is in the configuration the hook reads,
+    in both modes (iam_role strips the key fields, and only them)."""
+    mgr, _ = _manager(tmp_path, provider='route53')
+    mgr.dns_manager.get_dns_provider_account_config.return_value = (
+        {**_provider_config('route53'), 'auth_mode': auth_mode,
+         'hosted_zone_id': 'ZDELEGATED'}, 'production')
+    captured = {}
+
+    def capture_config(cmd, hook_config):
+        captured['config'] = json.loads(Path(hook_config).read_text())['config']
+
+    with patch('modules.core.certificates.check_certbot_plugin_installed', return_value=True), \
+         patch.object(CertificateManager, '_configure_dns_alias_arguments', side_effect=capture_config):
+        mgr.create_certificate(domain='app.certmate.example', email='test@example.com',
+                               dns_provider='route53', staging=True,
+                               domain_alias='test.example.net.acme-val.example.com')
+
+    assert captured['config']['hosted_zone_id'] == 'ZDELEGATED'
+
+
+def test_the_account_api_stores_and_clears_the_route53_hosted_zone_id():
+    """Through the real application: the create stores the field, the lookup
+    issuance uses returns it, and an update that sends it empty clears it."""
+    from tests import contract_support
+    app, token = contract_support.build_app()
+    client = app.test_client()
+    client.environ_base['HTTP_AUTHORIZATION'] = f'Bearer {token}'
+    dns = app.extensions['certmate_container'].managers['dns']
+
+    created = client.post('/api/dns/route53/accounts', json={'account_id': 'aliases', 'config': {
+        'name': 'Aliases', 'access_key_id': 'AKIAEXAMPLE', 'secret_access_key': 'x' * 40,
+        'hosted_zone_id': 'ZDELEGATED'}})
+    assert created.status_code == 200, created.get_json()
+    config, account_id = dns.get_dns_provider_account_config('route53', 'aliases')
+    assert (account_id, config['hosted_zone_id']) == ('aliases', 'ZDELEGATED')
+
+    updated = client.put('/api/dns/route53/accounts/aliases', json={'hosted_zone_id': ''})
+    assert updated.status_code == 200, updated.get_json()
+    config, _ = dns.get_dns_provider_account_config('route53', 'aliases')
+    assert not config.get('hosted_zone_id')
+    assert config['access_key_id'] == 'AKIAEXAMPLE'
+
+
+def test_a_flat_route53_hosted_zone_id_moves_into_the_default_account():
+    """Written flat beside `accounts`, as the settings API's Route53Config
+    shape allows, it would be saved where issuance never reads it."""
+    from modules.core.settings import SettingsManager
+    stored = {'dns_providers': {'route53': {
+        'access_key_id': 'aws-key', 'secret_access_key': 'aws-secret',
+        'hosted_zone_id': 'ZDELEGATED'}}}
+    migrated = SettingsManager.__new__(SettingsManager).migrate_dns_providers_to_multi_account(stored)
+    route53 = migrated['dns_providers']['route53']
+    assert route53['accounts']['default']['hosted_zone_id'] == 'ZDELEGATED'
+    assert 'hosted_zone_id' not in route53
+
+
 def test_domain_alias_metadata_is_saved_for_ui_and_renewal_audit(tmp_path):
     mgr, _ = _manager(tmp_path, provider='cloudflare')
 
@@ -568,6 +626,134 @@ def test_azure_alias_lexicon_config_uses_dnspython_zone_resolution():
     assert cfg['domain'] == 'domain.com.acme-validation.example.net'
     assert cfg['provider_name'] == 'azure'
     assert cfg['auth_subscription_id'] == 'sub'
+
+
+def test_route53_alias_lexicon_config_uses_dnspython_zone_resolution():
+    """#1681, the Route53 twin of the Azure test above: with no hosted zone ID
+    the alias zone comes from a live SOA lookup, not from tldextract, which
+    collapsed test.example.net.acme-val.example.com to example.com."""
+    cfg = dns_alias_hook._lexicon_config(
+        'route53', 'test.example.net.acme-val.example.com', _provider_config('route53'))
+    assert cfg['resolve_zone_name'] is True
+    assert 'zone_id' not in cfg
+    assert cfg['domain'] == 'test.example.net.acme-val.example.com'
+    assert cfg['provider_name'] == 'route53'
+
+
+@pytest.mark.parametrize('hosted_zone_id', [
+    'Z0123456789ABCDEFGHIJ', '/hostedzone/Z0123456789ABCDEFGHIJ', '  Z0123456789ABCDEFGHIJ  '])
+def test_route53_alias_hosted_zone_id_names_the_zone_and_skips_the_lookup(hosted_zone_id):
+    cfg = dns_alias_hook._lexicon_config(
+        'route53', 'test.example.net.acme-val.example.com',
+        {**_provider_config('route53'), 'hosted_zone_id': hosted_zone_id})
+    assert cfg['zone_id'] == 'Z0123456789ABCDEFGHIJ'
+    # No SOA lookup either: the operator named the zone.
+    assert 'resolve_zone_name' not in cfg
+
+
+@pytest.mark.parametrize('hosted_zone_id', [
+    'acme-val.example.com', 'Z0123 456', 'hostedzone/Z0123', 'Z' * 33])
+def test_route53_alias_hosted_zone_id_refuses_what_is_not_an_id(hosted_zone_id):
+    with pytest.raises(dns_alias_hook.DNSAliasError, match='hosted_zone_id'):
+        dns_alias_hook._lexicon_config(
+            'route53', 'acme-val.example.com',
+            {**_provider_config('route53'), 'hosted_zone_id': hosted_zone_id})
+
+
+class _FakeRoute53:
+    """The four Route53 calls Lexicon's route53 provider makes, recorded.
+    The account holds the registered domain and, below it, the delegated
+    validation zone of #1681."""
+
+    ZONES = (('example.com', 'ZPARENT'), ('acme-val.example.com', 'ZDELEGATED'))
+
+    def __init__(self, searchable=True):
+        self.searchable = searchable
+        self.calls = []
+
+    def list_hosted_zones_by_name(self, **kwargs):
+        self.calls.append(('list_hosted_zones_by_name',))
+        assert self.searchable, 'a zone search ran although the hosted zone ID was given'
+        return {'IsTruncated': False, 'HostedZones': [
+            {'Id': f'/hostedzone/{zone_id}', 'Name': f'{name}.', 'Config': {'PrivateZone': False}}
+            for name, zone_id in sorted(self.ZONES)]}
+
+    def get_hosted_zone(self, Id):
+        self.calls.append(('get_hosted_zone', Id))
+        return {'HostedZone': {'Id': f'/hostedzone/{Id}'}}
+
+    def list_resource_record_sets(self, **kwargs):
+        self.calls.append(('list_resource_record_sets', kwargs['HostedZoneId']))
+        return {'IsTruncated': False, 'ResourceRecordSets': []}
+
+    def change_resource_record_sets(self, HostedZoneId, ChangeBatch):
+        change = ChangeBatch['Changes'][0]
+        self.calls.append(('change_resource_record_sets', HostedZoneId, change['Action'],
+                           change['ResourceRecordSet']['Name']))
+        return {}
+
+
+@pytest.fixture
+def real_lexicon_route53(monkeypatch):
+    """Lexicon's own Client and route53 provider, with the AWS client, the
+    resolver and the Public Suffix List kept off the network."""
+    import dns.name
+    import dns.resolver
+    import tldextract
+    from lexicon._private.providers import route53 as lexicon_route53
+
+    fake = _FakeRoute53()
+    monkeypatch.setattr(lexicon_route53, 'boto3',
+                        MagicMock(client=lambda *args, **kwargs: fake), raising=False)
+    offline = tldextract.TLDExtract
+    monkeypatch.setattr(tldextract, 'TLDExtract', lambda *args, **kwargs: offline(
+        cache_dir=None, suffix_list_urls=(), include_psl_private_domains=True))
+    soa_lookups = []
+
+    def zone_for_name(name, *args, **kwargs):
+        # What a resolver that follows the delegation answers.
+        soa_lookups.append(str(name))
+        return dns.name.from_text('acme-val.example.com.')
+
+    monkeypatch.setattr(dns.resolver, 'zone_for_name', zone_for_name)
+    return fake, soa_lookups
+
+
+def _route53_alias_create(account):
+    dns_alias_hook._lexicon_change(
+        {'provider': 'route53', 'domain_alias': 'test.example.net.acme-val.example.com',
+         'config': account},
+        'validation-token', 'create')
+
+
+def test_route53_alias_writes_to_the_delegated_zone_not_its_parent(real_lexicon_route53):
+    """#1681 through Lexicon itself: the TXT record of an alias under a
+    delegated zone goes to that zone. Before the fix Lexicon guessed
+    example.com and wrote to ZPARENT."""
+    fake, soa_lookups = real_lexicon_route53
+    _route53_alias_create(_provider_config('route53'))
+
+    assert soa_lookups == ['test.example.net.acme-val.example.com']
+    assert ('list_resource_record_sets', '/hostedzone/ZDELEGATED') in fake.calls
+    assert fake.calls[-1] == (
+        'change_resource_record_sets', '/hostedzone/ZDELEGATED', 'CREATE',
+        '_acme-challenge.test.example.net.acme-val.example.com.')
+    assert not any('ZPARENT' in str(call) for call in fake.calls)
+
+
+def test_route53_alias_hosted_zone_id_runs_no_zone_lookup(real_lexicon_route53):
+    """With a hosted zone ID Lexicon neither asks DNS for the SOA nor
+    searches the account's zones: it checks that zone and writes to it."""
+    fake, soa_lookups = real_lexicon_route53
+    fake.searchable = False
+    _route53_alias_create({**_provider_config('route53'), 'hosted_zone_id': 'ZDELEGATED'})
+
+    assert soa_lookups == []
+    assert ('list_hosted_zones_by_name',) not in fake.calls
+    assert fake.calls[0] == ('get_hosted_zone', 'ZDELEGATED')
+    assert fake.calls[-1] == (
+        'change_resource_record_sets', 'ZDELEGATED', 'CREATE',
+        '_acme-challenge.test.example.net.acme-val.example.com.')
 
 
 class TestEdgeDNSEgressTimeout:

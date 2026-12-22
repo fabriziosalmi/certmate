@@ -24,6 +24,11 @@
 
     var escapeHtml = CertMate.escapeHtml;
 
+    // Optional Route53 account fields that are sent even when empty, so that
+    // clearing one in a form clears it in the account instead of keeping the
+    // value saved before.
+    var ROUTE53_CLEARABLE = ['assume_role_arn', 'hosted_zone_id'];
+
     // DOM Elements - initialized in DOMContentLoaded
     var form, saveBtn, statusMessage;
 
@@ -318,7 +323,8 @@
             legacyFields.forEach(function (fieldName) {
                 var value = formData.get(fieldName);
                 if ((value && value.trim()) ||
-                        (provider === 'route53' && fieldName === 'route53_assume_role_arn')) {
+                        (provider === 'route53' &&
+                         ROUTE53_CLEARABLE.indexOf(fieldName.replace('route53_', '')) !== -1)) {
                     var configKey = fieldName.replace(provider + '_', '');
                     legacyConfig[configKey] = (value || '').trim();
                 }
@@ -328,9 +334,10 @@
             // Issuance reads accounts only: written flat beside them, a token
             // was saved, reported as saved, and never used (audit P05).
             // Route53's mode, region and role ARN are filled in by the form
-            // itself, so on their own they would make an account with no
-            // credential. The IAM-role mode needs no keys and counts.
-            var accountSettings = ['auth_mode', 'region', 'assume_role_arn'];
+            // itself, and its hosted zone ID only names a zone, so on their
+            // own they would make an account with no credential. The IAM-role
+            // mode needs no keys and counts.
+            var accountSettings = ['auth_mode', 'region', 'assume_role_arn', 'hosted_zone_id'];
             var holdsCredential = legacyConfig.auth_mode === 'iam_role' ||
                 Object.keys(legacyConfig).some(function (key) {
                     return legacyConfig[key] && accountSettings.indexOf(key) === -1;
@@ -414,7 +421,7 @@
         var fieldMappings = {
             'cloudflare': ['cloudflare_api_token'],
             'route53': ['route53_access_key_id', 'route53_secret_access_key', 'route53_region',
-                        'route53_auth_mode', 'route53_assume_role_arn'],
+                        'route53_auth_mode', 'route53_assume_role_arn', 'route53_hosted_zone_id'],
             'azure': ['azure_subscription_id', 'azure_resource_group', 'azure_tenant_id', 'azure_client_id', 'azure_client_secret'],
             'google': ['google_project_id', 'google_service_account_key'],
             'powerdns': ['powerdns_api_url', 'powerdns_api_key'],
@@ -1082,9 +1089,9 @@
                 var field = document.getElementById(fieldName);
                 if (!field) return;
                 var configKey = fieldName.replace(provider + '_', '');
-                if (provider === 'route53' && configKey === 'assume_role_arn') {
-                    // An empty saved ARN must clear the previous value in the form.
-                    field.value = config.assume_role_arn || '';
+                if (provider === 'route53' && ROUTE53_CLEARABLE.indexOf(configKey) !== -1) {
+                    // An empty saved value must clear the previous one in the form.
+                    field.value = config[configKey] || '';
                 } else if (config[configKey]) {
                     field.value = config[configKey];
                     addDebugLog('Field ' + fieldName + ' populated', 'info');
@@ -1323,7 +1330,8 @@
                 { name: 'access_key_id', label: 'Access Key ID', type: 'password', placeholder: 'AKIAIOSFODNN7EXAMPLE', required: true },
                 { name: 'secret_access_key', label: 'Secret Access Key', type: 'password', placeholder: 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY', required: true },
                 { name: 'region', label: 'Region', type: 'text', placeholder: 'us-east-1', defaultValue: 'us-east-1', required: false },
-                { name: 'assume_role_arn', label: 'Assume role ARN (optional)', type: 'text', placeholder: 'arn:aws:iam::123456789012:role/CertMateRoute53', required: false }
+                { name: 'assume_role_arn', label: 'Assume role ARN (optional)', type: 'text', placeholder: 'arn:aws:iam::123456789012:role/CertMateRoute53', required: false },
+                { name: 'hosted_zone_id', label: 'Hosted zone ID for DNS alias (optional)', type: 'text', placeholder: 'Z0123456789ABCDEFGHIJ', required: false }
             ],
             'azure': [
                 { name: 'subscription_id', label: 'Subscription ID', type: 'text', placeholder: '12345678-1234-1234-1234-123456789012', required: true },
@@ -1597,7 +1605,7 @@
 
         providerFieldElements.forEach(function (field) {
             if (field.name && (field.value ||
-                    (provider === 'route53' && field.name === 'assume_role_arn'))) {
+                    (provider === 'route53' && ROUTE53_CLEARABLE.indexOf(field.name) !== -1))) {
                 accountData[field.name] = field.value;
             }
         });

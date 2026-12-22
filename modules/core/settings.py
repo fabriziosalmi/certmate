@@ -713,7 +713,7 @@ def _fold_legacy_ca_write(existing_ca, incoming_ca, default_ca_accounts):
 _DNS_FLAT_CREDENTIAL_KEYS = {
     'cloudflare': ['api_token'],
     'route53': ['access_key_id', 'secret_access_key', 'region',
-                'auth_mode', 'assume_role_arn'],
+                'auth_mode', 'assume_role_arn', 'hosted_zone_id'],
     'azure': ['subscription_id', 'resource_group', 'tenant_id', 'client_id', 'client_secret'],
     'google': ['project_id', 'service_account_key'],
     'powerdns': ['api_url', 'api_key'],

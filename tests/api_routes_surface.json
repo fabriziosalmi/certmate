@@ -20,7 +20,7 @@
    "headers": "the HTTP headers the delivery sends, set by the code"
   }
  },
- "contract_version": "2.99",
+ "contract_version": "2.100",
  "known_defects": {},
  "maps": {
   "GET /api/client-certs/stats": [
@@ -3531,6 +3531,9 @@
     "dns_providers.route53.auth_mode": [
      "null"
     ],
+    "dns_providers.route53.hosted_zone_id": [
+     "null"
+    ],
     "dns_providers.route53.region": [
      "str"
     ],
@@ -3773,6 +3776,9 @@
      "null"
     ],
     "route53.auth_mode": [
+     "null"
+    ],
+    "route53.hosted_zone_id": [
      "null"
     ],
     "route53.region": [
