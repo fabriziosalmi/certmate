@@ -574,3 +574,17 @@ def test_a_key_change_whose_old_key_is_private_is_refused(app, eab, members):
     response = client.post('key-change', raw_jws(header, payload, new_key))
     assert response.status_code == 400 and problem(response, 'must carry account and oldKey') == 'malformed'
     assert client.post(client.account_url, None).status_code == 200
+
+
+def test_an_account_stored_with_private_members_reads_only_its_public_key(app, eab, monkeypatch):
+    """An account registered with a key that carried its private members still signs in, cheaply."""
+    client = AcmeTestClient(app, key=rsa_key())
+    assert client.new_account(eab).status_code == 201
+    store = app.extensions['certmate_container'].managers['acme_server'].store
+    account_id = client.account_url.rsplit('/', 1)[-1]
+    stored = store.account(account_id)
+    store.change_key(account_id, json.dumps(_private_jwk(client.key, PRIVATE_MEMBERS['d-and-crt'])),
+                     stored['thumbprint'])
+    seen = _rsa_key_parses(monkeypatch)
+    assert client.post(client.account_url, None).status_code == 200
+    assert seen and all(members == ['e', 'kty', 'n'] for members in seen), seen
