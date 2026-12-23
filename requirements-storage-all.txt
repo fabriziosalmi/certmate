@@ -17,7 +17,7 @@ azure-identity>=1.27.1
 cryptography>=49,<52
 
 # AWS Secrets Manager
-boto3>=1.44.18
+boto3>=1.45.1
 
 # HashiCorp Vault
 hvac>=2.4.0
