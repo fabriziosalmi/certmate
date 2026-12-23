@@ -723,12 +723,8 @@ class AcmeServer:
         entry = self.eab_key(header.kid)
         if entry is None:
             raise AcmeProblem('unauthorized', 'The EAB key identifier is unknown or disabled')
-        try:
-            bound = josepy.JWK.from_json(json.loads(parsed.payload))
-        except (ValueError, josepy.errors.Error):
-            raise AcmeProblem('malformed', 'The externalAccountBinding payload is not a JWK') from None
-        if not _hmac.compare_digest(thumbprint(bound), thumbprint(account_jwk)):
-            raise AcmeProblem('unauthorized', 'The externalAccountBinding binds another account key')
+        # The MAC before the key it binds: until the MAC holds, the payload is
+        # anyone's, and reading a key out of it is work done for no one.
         mac_key = _eab_mac_key(entry.get('hmac_key'))
         if mac_key is None:
             logger.warning('EAB key %r holds no usable HMAC key, as a share-safe backup restored onto '
@@ -741,6 +737,14 @@ class AcmeServer:
                 valid = False
         if not valid:
             raise AcmeProblem('unauthorized', 'The externalAccountBinding MAC does not verify')
+        try:
+            # The payload is the account's public key: from_public_json refuses
+            # private key members before it builds any key from them.
+            bound = josepy.JWK.from_public_json(json.loads(parsed.payload))
+        except (ValueError, josepy.errors.Error):
+            raise AcmeProblem('malformed', 'The externalAccountBinding payload is not a JWK') from None
+        if not _hmac.compare_digest(thumbprint(bound), thumbprint(account_jwk)):
+            raise AcmeProblem('unauthorized', 'The externalAccountBinding binds another account key')
         return header.kid
 
     def update_account(self, req, account):
@@ -771,7 +775,8 @@ class AcmeServer:
         verify_signature(inner, header.jwk, 'key change')
         try:
             body = json.loads(inner.payload)
-            old_key = josepy.JWK.from_json(body['oldKey'])
+            # A public key, like every key a client hands this server.
+            old_key = josepy.JWK.from_public_json(body['oldKey'])
         except (ValueError, TypeError, KeyError, josepy.errors.Error):
             raise AcmeProblem('malformed', 'The key change payload must carry account and oldKey') from None
         if body.get('account') != urls.account(account['id']):

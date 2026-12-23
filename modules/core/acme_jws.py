@@ -119,6 +119,21 @@ def check_public_key(jwk):
     raise AcmeProblem('badPublicKey', 'The account key must be an RSA or EC public key')
 
 
+PUBLIC_JWK_MEMBERS = ('kty', 'n', 'e', 'crv', 'x', 'y')
+
+
+def stored_public_key(jwk_json):
+    """The public members of a stored account key.
+
+    The server stores the key a client registered with. Before it read client
+    keys as public keys only, a client could register one that carried its
+    private members too: they are the client's own, nothing here uses them,
+    and rebuilding a private key from them is costly. Reading only the public
+    members keeps such an account working.
+    """
+    return {name: value for name, value in json.loads(jwk_json).items() if name in PUBLIC_JWK_MEMBERS}
+
+
 def thumbprint(jwk):
     """RFC 7638 thumbprint, SHA-256, base64url: how an account key is looked up."""
     return b64.b64encode(jwk.thumbprint()).decode('ascii')
@@ -168,7 +183,7 @@ def verify_request(raw_body, content_type, request_url, nonces, *, key_from,
         if header.kid is None:
             raise AcmeProblem('malformed', 'This request is made as an account: sign it with kid, not jwk')
         account = _account_for_kid(header.kid, account_url_prefix, find_account)
-        key = josepy.JWK.from_json(json.loads(account['jwk']))
+        key = josepy.JWK.from_public_json(stored_public_key(account['jwk']))
 
     verify_signature(parsed, key, 'request')
     return VerifiedRequest(header=header, payload=parsed.payload, jwk=key, account=account)
