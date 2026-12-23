@@ -206,7 +206,7 @@ startup log until an operator confirms or revokes each one.
 ## Known dependency constraint
 
 **Status: resolved by the certbot 5.8 stack (#103).** CertMate now pins
-`certbot==5.10.0`, `acme==5.10.0`, `josepy==2.2.0`, `cryptography==51.0.1` and
+`certbot==5.10.0`, `acme==5.10.0`, `josepy==2.4.0`, `cryptography==51.0.1` and
 `pyopenssl==26.5.1`. certbot and acme 5.10.0 require `cryptography>=47`, and
 pyOpenSSL 26.5.1 requires `>=49,<52`, so pip refuses a pin outside that window.
 None of the four advisories below applies to `cryptography` 51.0.1: measured
@@ -368,19 +368,24 @@ open; they are not what protects the image now.
 
 The image installs a version that each of these advisories names, and does not
 yet install one that fixes it: for `anyio` and `APScheduler` no release does,
-and for `filelock` the fixed release is younger than Dependabot's seven-day
-cooldown. `scripts/check_resolved_advisories.py` lists them on every build and
-passes only because they are named here. Each one is reached through a specific
-call or file; the paragraphs below say which, why CertMate does not reach it,
-and what removes it. Measured on 2026-12-11 inside the image built from these
-locks.
+and for `Authlib`, `soupsieve` and `parsedatetime` the fixed release is younger
+than Dependabot's seven-day cooldown. `scripts/check_resolved_advisories.py`
+lists them on every build and passes only because they are named here. Each one
+is reached through a specific call or file; the paragraphs below say which, why
+CertMate does not reach it, and what removes it. The `anyio` and `APScheduler` rows were measured
+on 2026-12-11 inside the image built from these locks; the `Authlib`,
+`soupsieve` and `parsedatetime` rows on 2026-12-22 and 2026-12-23, in a Python
+3.12 environment installed from `requirements-build.lock` and `requirements.lock`
+the way the image's builder installs them, 126 packages.
 
 | Advisory | Severity | Package | Affected | Defect | Fixed in |
 | --- | --- | --- | --- | --- | --- |
 | GHSA-g36m-r6gw-cj73 | HIGH | `anyio` | >= 4.5.0, <= 4.16.0 | `run_process()` and `open_process()` run a single path-like command through the shell | no release (4.16.0 is the newest) |
-| GHSA-2r6w-vc63-g3hx | HIGH | `apscheduler` | >= 3.0.0, <= 3.11.x | every persistent job store unpickles the stored job state, with no signature | no 3.x release (3.11.3 is the newest) |
-| GHSA-wr33-425q-xc9r | LOW | `filelock` | >= 4.0.0, <= 4.4.1 | `SoftReadWriteLock` deletes files in a directory another account renames to its path | 4.4.2 |
-| GHSA-57mj-2m8m-5rrq | LOW | `filelock` | >= 4.2.1, <= 4.4.1 | names planted next to a stale soft lock delay a nonblocking acquire | 4.4.2 |
+| GHSA-2r6w-vc63-g3hx | HIGH | `apscheduler` | >= 3.0.0, <= 3.11.x | every persistent job store unpickles the stored job state, with no signature | no 3.x release (3.11.4 is the newest) |
+| GHSA-2mw8-rwrm-44hv | MEDIUM | `authlib` | < 1.9.12 | the OAuth 1 server and resource protectors accept a captured signed request replayed with its nonce encoded again, or with a `realm` or a repeated form value changed | 1.9.12 |
+| GHSA-5c98-gc4v-vm2w | MEDIUM | `soupsieve` | >= 1.9.5, <= 4.1.5 | `:placeholder-shown` takes time quadratic in the number of nested `textarea` elements | 4.1.6 |
+| GHSA-rqcv-5q3h-rchq | HIGH | `parsedatetime` | <= 2.6 | `Calendar.parse()` and `parseDT()` take time exponential in the number of modifier words in text that is not a date | 2.6.1 |
+| GHSA-hcfq-rmj8-5w74 | HIGH | `parsedatetime` | <= 2.6 | `Calendar.parse()`, `parseDT()` and `nlp()` take time quadratic in the length of the input | 2.6.1 |
 
 **`anyio`, GHSA-g36m-r6gw-cj73.** The shell runs only when
 `anyio.run_process()` or `anyio.open_process()` receives a single path-like
@@ -405,19 +410,44 @@ audit signing key, every client certificate's private key and `settings.json`;
 an account with that access has those already. It goes when APScheduler
 publishes a fix, or when CertMate stops persisting its jobs through pickle.
 
-**`filelock`, GHSA-wr33-425q-xc9r and GHSA-57mj-2m8m-5rrq.** Both are fixed in
-4.4.2, published on 2026-12-10, which the cooldown in `.github/dependabot.yml`
-holds until 2026-12-17; the constraints move to it then. In the image only
-`tldextract` imports `filelock`, for a `FileLock` on its cache.
-GHSA-wr33-425q-xc9r is in `SoftReadWriteLock` and `AsyncSoftReadWriteLock`,
-which nothing outside `filelock` names. GHSA-57mj-2m8m-5rrq is in the soft
-locks, which `FileLock` falls back to on Linux only when `flock` reports
-`ENOSYS`, and it needs another local account that can create files in the
-lock's directory. CertMate's own `tldextract` calls pass `cache_dir=None` and
-take no lock. The calls in `dns-lexicon`, `certbot-dns-hetzner`,
-`certbot-dns-hetzner-cloud` and `certbot-dns-porkbun` cache under
-`/home/certmate`, which is mode 0700, so only `certmate` and `root` can create
-files there.
+**`Authlib`, GHSA-2mw8-rwrm-44hv.** The defect is on the provider side of
+OAuth 1: the signature base string that an OAuth 1 server or resource protector
+rebuilds to check a signature a client made. The advisory states that OAuth 2 is
+not affected. CertMate is an OAuth 2 and OpenID Connect client: its one import of
+Authlib is `authlib.integrations.flask_client` in `modules/core/oidc.py`, and the
+client it registers names a discovery document and no `request_token_url`, which
+is what would make an Authlib client OAuth 1. No installed file outside `authlib`
+imports `authlib` at all. It goes when 1.9.12, published on 2026-12-16, is past
+the cooldown on 2026-12-23, and the floor in `requirements.txt` moves to it.
+
+**`soupsieve`, GHSA-5c98-gc4v-vm2w.** The cost is paid only when a selector
+that contains `:placeholder-shown` runs over untrusted markup. soupsieve is
+BeautifulSoup's CSS selector engine, and BeautifulSoup reaches it only through
+`select()`, `select_one()` and `.css`. CertMate's own code imports neither
+package. In the image three files import BeautifulSoup, the `easyname`,
+`gratisdns` and `henet` providers of `dns-lexicon`, and none of them calls
+`select()`, `select_one()` or `.css`; no installed file outside `soupsieve`
+names `:placeholder-shown`. It goes when 4.1.6, published on 2026-12-19, is past
+the cooldown on 2026-12-26.
+
+**`parsedatetime`, GHSA-rqcv-5q3h-rchq and GHSA-hcfq-rmj8-5w74.** The cost is
+paid only when text an attacker chooses reaches `Calendar.parse()`, `parseDT()`
+or `nlp()`. CertMate's own code does not import `parsedatetime`. In the image
+one file does, certbot's `storage.py`, for `add_time_interval()`, which certbot
+calls only from `should_autorenew()` in `renewal.py`, on the
+`renew_before_expiry` value of the lineage's `renewal/<domain>.conf`. That key
+is not a command-line option, and no code outside `tests/` names it. CertMate
+writes a renewal conf in two places, and neither adds a key:
+`soften_renewal_conf()` rewrites the profile line, and
+`repair_certbot_renewal_paths()` rewrites the paths after a restore and keeps the
+rest byte for byte. A conf that sets the key can therefore arrive only in a
+backup archive, and a restore takes the `admin` role, which can already replace
+every certificate and private key. A renewal slowed down this way stops at the
+30-minute cap on `certbot renew` in `renew_certificate`. Both go when 2.6.1,
+published on 2026-12-22, is past the cooldown on 2026-12-29.
+
+`filelock` 4.4.2, which fixes GHSA-wr33-425q-xc9r and GHSA-57mj-2m8m-5rrq, has
+been past the cooldown since 2026-12-17 and is in the locks.
 
 ### How this list is kept complete
 
