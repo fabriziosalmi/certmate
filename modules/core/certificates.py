@@ -47,8 +47,8 @@ from . import acme_profiles, renewal_policy
 from .domain_entries import entry_auto_renew, entry_domain, entry_external
 from .structured_logging import LogContext, new_correlation_id, scrub_log_value
 from .csr_issuance import (
-    CSR_OUTPUT_DIRNAME, CSR_OUTPUT_FILES, CSRError, csr_domains,
-    csr_fingerprint, read_csr, to_csr_command,
+    CSR_OUTPUT_DIRNAME, CSR_OUTPUT_FILES, CSRError, certificate_carries_csr_key,
+    csr_domains, csr_fingerprint, read_csr, to_csr_command,
 )
 from .challenge_locks import ChallengeLocks, ChallengeRecordBusy, challenge_record_names
 from .domain_paths import (
@@ -1160,6 +1160,25 @@ class CertificateManager:
             "Stored the submitted CSR for %d name(s); the private key stays "
             "on the requesting device", len(all_domains))
         return csr_path, all_domains
+
+    @staticmethod
+    def _refuse_a_certificate_for_another_key(csr_output_dir, csr_pem):
+        """Stop a CSR certificate for a key other than the CSR's (#1682).
+
+        Checked before the flat files are published, so the certificate the
+        device can serve stays in place. certbot in CSR mode writes no key, so
+        a mismatch here means the CA returned a certificate the device cannot
+        use. An executor that produces no files has nothing to compare: the
+        absence of cert.pem is judged later, by the missing-files check.
+        """
+        issued = csr_output_dir / 'cert.pem'
+        if not issued.is_file():
+            return
+        if not certificate_carries_csr_key(issued.read_bytes(), csr_pem):
+            raise RuntimeError(
+                f'{CREATION_FAILED}: the certificate the CA returned does not '
+                f'carry the public key of the CSR, so it was not published and '
+                f'the certificate already served stays in place')
 
     def _publish_flat_files(self, src_dir: Path, dest_dir: Path) -> dict:
         """Copy live/ to the flat directory as one unit, not four.
@@ -3933,6 +3952,8 @@ class CertificateManager:
             # not exist, which is what leaves privkey.pem alone.
             live_dir = (csr_output_dir if csr_output_dir is not None
                         else lineage_live_dir(cert_output_dir, domain))
+            if csr_output_dir is not None:
+                self._refuse_a_certificate_for_another_key(csr_output_dir, csr_pem)
             cert_files = {}
 
             if live_dir.exists():

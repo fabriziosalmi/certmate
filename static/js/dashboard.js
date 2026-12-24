@@ -4340,18 +4340,26 @@
         // the CSR already decides the names and the key shape — so neither is
         // sent. The server refuses a request that specifies both; not sending
         // them is what keeps that refusal from being something the operator
-        // has to discover.
+        // has to discover. Edit & reissue sends it too (#1682): it used to be
+        // dropped there, so a new CSR pasted into the edit form never reached
+        // the server.
         var csrPem = ipMode ? '' : ((document.getElementById('cert_csr') || {}).value || '').trim();
-        if (csrPem && !editingDomain) {
+        if (csrPem) {
             requestBody.csr = csrPem;
             delete requestBody.san_domains;
         }
+        // A certificate issued from a CSR keeps the device's key through a
+        // reissue without a new CSR too: the server re-submits the stored one,
+        // and refuses a key shape, which the CSR decides.
+        var editingCsrCertificate = !!editingDomain &&
+            ((allCertificates.find(function (c) { return c.domain === editingDomain; }) || {})
+                .private_key_state === 'external');
 
         // Optional key-shape override. Only sent when the operator picked a
         // non-default value, so an empty selector inherits the global default
         // configured in Settings.
         var certKeyType = (document.getElementById('cert_key_type') || {}).value;
-        if (csrPem && !editingDomain) {
+        if (csrPem || editingCsrCertificate) {
             // Nothing: the key belongs to the device.
         } else if (certKeyType === 'rsa') {
             requestBody.key_type = 'rsa';

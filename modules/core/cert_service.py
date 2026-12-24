@@ -1256,6 +1256,15 @@ class CertificateService:
         default account), ``''`` is the CA's default account, and an id is
         that account (#1465).
 
+        A certificate issued from a CSR keeps its key on the device that made
+        the CSR (#1682). Without a new CSR the reissue re-submits the stored
+        one, as its renewal does, so a change of CA, account, DNS account,
+        alias or challenge keeps the key where it is. The names and the key
+        shape are the CSR's: a SAN set other than the CSR's, or a key option,
+        is refused, and so is a reissue whose stored CSR is gone. Nothing turns
+        it into a certificate whose key CertMate generates: that takes
+        deleting it and creating it again.
+
         Raises ``FileNotFoundError`` when no certificate exists for *domain*
         (a reissue edits something; creation is the create endpoint's job),
         ``ValueError`` on bad input, :class:`DomainOutOfScope` on scope.
@@ -1341,7 +1350,27 @@ class CertificateService:
                 self._enforce_scope(san_clean, 'reissue_san', user, ip_address)
 
         csr_names = None
-        if csr_pem is not None:
+        if csr_pem is None and metadata.get('key_management') == 'external':
+            stored_csr = self._stored_csr(domain)
+            csr_names = self._check_csr(stored_csr, domain,
+                                        san_domains=None,
+                                        key_type=key_type, key_size=key_size,
+                                        elliptic_curve=elliptic_curve,
+                                        scope_action='reissue_san',
+                                        user=user, ip_address=ip_address)
+            # The SAN set the edit form sends back is today's, and today's is
+            # the CSR's: that is not a change, and refusing it would make every
+            # edit of a multi-name CSR certificate an error. Any other set is
+            # one the CSR cannot deliver.
+            primary = metadata.get('host') or domain
+            if sans_were_named and ({n.lower() for n in san_domains}
+                                    != {n.lower() for n in csr_names if n != primary}):
+                raise ValueError(
+                    'The names of a certificate issued from a CSR are the names '
+                    'in its CSR: submit a new CSR to change them')
+            csr_pem = stored_csr
+            san_domains = []
+        elif csr_pem is not None:
             csr_names = self._check_csr(csr_pem, domain,
                                         san_domains=san_domains if sans_were_named else None,
                                         key_type=key_type, key_size=key_size,
@@ -1415,6 +1444,20 @@ class CertificateService:
             '_settings_dns_provider': settings.get('dns_provider'),
             '_audit_ctx': audit_ctx,
         }
+
+    def _stored_csr(self, domain):
+        """The CSR a CSR-only certificate was issued from (#599, #1682).
+
+        Without it a reissue would have nothing to submit but a key CertMate
+        generates, which is the device's key replaced behind its back. So a
+        missing file is refused, with what to do, rather than worked around.
+        """
+        csr_path = certificate_dir(self._certs.cert_dir, domain) / 'csr.pem'
+        if not csr_path.is_file():
+            raise ValueError(
+                f'{domain} was issued from a CSR that this instance no longer '
+                f'has: reissue it with a CSR from the device that holds its key')
+        return csr_path.read_bytes()
 
     def defer_reissue(self, **request):
         """Save an edit to be applied at the next renewal, not now. Takes what

@@ -2015,6 +2015,13 @@ explicitly changed (no key flags are sent and certbot keeps the lineage key).
   the account's directory into `renewal/<domain>.conf`, so later renewals use
   it too. Since API contract **2.76**; before, the field was ignored.
 - `key_type`/`key_size`/`elliptic_curve`: omit to keep the existing key shape
+- `csr`: a new CSR, for a device that rotated its key; `san_domains` and the key
+  options must then be omitted. Without it, a certificate issued from a CSR is
+  reissued from its stored CSR, so its key stays on the device: `san_domains`
+  other than the CSR's names, key options, or a stored CSR that is gone are
+  refused with 400, and a certificate the CA returns for another key is not
+  published (422). Since API contract **2.99**; before, such a reissue
+  generated a key. See [CSR-only certificates](./csr-only-certificates.md).
 - `acme_profile`: omit to keep the profile the certificate was issued with, `""`
   for the CA's default, or a profile name; see [ACME profiles](#acme-profiles).
   Since API contract **2.41**.
