@@ -136,6 +136,31 @@ CSR, so `san_domains` and the key options must be omitted. SANs the current
 certificate has are **replaced** by the CSR's names rather than added to
 them.
 
+## Reissue without a new CSR
+
+Edit & Reissue of a CSR-only certificate, or a reissue request without `csr`,
+re-submits the **stored** CSR, as a renewal does (#1682). So a change of CA, CA
+account, DNS provider or account, alias or challenge keeps the key on the
+device. In the dashboard, a CSR pasted into the edit form is sent with the
+reissue.
+
+The CSR still decides the names and the key:
+
+* `san_domains` may be sent only as the names the CSR already carries (the edit
+  form sends them back unchanged). Any other set is refused with a 400: submit a
+  new CSR to change the names.
+* Key options are refused with a 400.
+* If `csr.pem` is gone, the reissue is refused with a 400 rather than issued
+  with a key CertMate generates. Reissue it with a CSR from the device.
+
+A reissue never turns a CSR-only certificate into one whose key CertMate holds.
+To do that on purpose, delete the certificate and create it again without a
+CSR, as the opposite move works.
+
+Before a CSR-only certificate is published, its public key is compared with the
+CSR's. A certificate for another key fails the issuance, and the certificate
+already served stays in place.
+
 ## Deploy hooks
 
 A CSR-only certificate has no key to deploy, so:
@@ -162,6 +187,9 @@ Use a shell hook that fetches only the certificate and chain.
 | The CSR names no domains (no CN, no SAN) | Refused with a 400. |
 | `domain` already has a CertMate-managed private key | Refused: a 409 `CERTIFICATE_ALREADY_EXISTS` when its `cert.pem` is there (the usual case), otherwise a 422. Converting it would leave the old `privkey.pem` beside a certificate it cannot serve — an unusable pair, reported as `mismatched` from then on. Delete the certificate first if you mean to move its key onto a device. |
 | A CSR covering a name outside the API key's `allowed_domains` | Refused with a 403, per name, the same way SANs are. |
+| A reissue without `csr` of a CSR-only certificate that names other SANs, or key options | Refused with a 400: the stored CSR decides both. |
+| A reissue without `csr` of a CSR-only certificate whose `csr.pem` is gone | Refused with a 400. Reissue it with a CSR from the device. |
+| The CA returns a certificate whose public key is not the CSR's | The issuance fails and nothing is published; the certificate already served stays. |
 
 The status codes are those of a synchronous create. With `async`, the 400 and
 403 cases are still answered immediately; the 409 and 422 cases are checked

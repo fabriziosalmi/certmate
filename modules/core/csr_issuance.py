@@ -155,6 +155,30 @@ def csr_fingerprint(csr_pem):
         csr.public_bytes(serialization.Encoding.DER)).hexdigest()
 
 
+def certificate_carries_csr_key(cert_pem, csr_pem):
+    """Does the certificate certify the public key the CSR carries? (#1682)
+
+    The device holds the private key of the CSR and nothing else. A
+    certificate for any other key cannot be served by it, so publishing one
+    replaces a working certificate with one that cannot complete a handshake.
+    Compared over the SubjectPublicKeyInfo DER, which is the key itself
+    whatever its type. A certificate that cannot be read carries no key, so it
+    does not match either.
+    """
+    if isinstance(cert_pem, str):
+        cert_pem = cert_pem.encode()
+    if isinstance(csr_pem, str):
+        csr_pem = csr_pem.encode()
+    spki = (serialization.Encoding.DER,
+            serialization.PublicFormat.SubjectPublicKeyInfo)
+    try:
+        cert_key = x509.load_pem_x509_certificate(cert_pem).public_key().public_bytes(*spki)
+    except ValueError:
+        return False
+    csr_key = x509.load_pem_x509_csr(csr_pem).public_key().public_bytes(*spki)
+    return cert_key == csr_key
+
+
 def to_csr_command(argv, csr_path, output_dir):
     """Rewrite an ordinary certbot argv into CSR mode.
 

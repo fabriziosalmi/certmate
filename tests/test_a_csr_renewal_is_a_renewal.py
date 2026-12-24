@@ -15,16 +15,21 @@ said what went wrong, so the `certificate_failed` event (webhooks,
 notifications) and the audit record read "Exception: Certificate renewal
 failed: ...".
 """
+import datetime
 import json
 import time
 from unittest.mock import MagicMock, patch
 
 import pytest
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.x509.oid import NameOID
 
 from modules.core.certificates import CertificateManager
 from modules.core.csr_issuance import CSR_OUTPUT_DIRNAME
 from modules.core.shell import MockShellExecutor
-from tests.test_csr_only_issuance import _csr, _self_signed
+from tests.test_csr_only_issuance import _csr
 
 pytestmark = [pytest.mark.unit]
 
@@ -50,7 +55,13 @@ def _manager(tmp_path, returncode=0):
             # out of the command.
             out = tmp_path / DOMAIN / CSR_OUTPUT_DIRNAME
             out.mkdir(parents=True, exist_ok=True)
-            pem = _self_signed(DOMAIN)     # a new certificate every run
+            # A CA signs the key in the CSR, and CertMate refuses a
+            # certificate for any other key, so the fake does the same. The
+            # CSR is read where CertMate stores it, and the command must name
+            # that file.
+            csr_file = tmp_path / DOMAIN / 'csr.pem'
+            assert cmd[cmd.index('--csr') + 1] == str(csr_file)
+            pem = _issued_for(csr_file.read_bytes())   # a new one every run
             for name in ('cert.pem', 'chain.pem', 'fullchain.pem'):
                 (out / name).write_bytes(pem)
         return result
@@ -60,6 +71,22 @@ def _manager(tmp_path, returncode=0):
         cert_dir=tmp_path, settings_manager=settings_mgr, dns_manager=dns_mgr,
         storage_manager=None, ca_manager=None, shell_executor=shell)
     return manager, shell
+
+
+def _issued_for(csr_pem):
+    """A certificate for the CSR's public key, signed by a throwaway issuer."""
+    csr = x509.load_pem_x509_csr(csr_pem)
+    issuer_key = ec.generate_private_key(ec.SECP256R1())
+    issuer = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, 'Fake CA')])
+    now = datetime.datetime.now(datetime.UTC)
+    cert = (x509.CertificateBuilder()
+            .subject_name(csr.subject).issuer_name(issuer)
+            .public_key(csr.public_key())
+            .serial_number(x509.random_serial_number())
+            .not_valid_before(now - datetime.timedelta(days=1))
+            .not_valid_after(now + datetime.timedelta(days=90))
+            .sign(issuer_key, hashes.SHA256()))
+    return cert.public_bytes(serialization.Encoding.PEM)
 
 
 def _metadata(tmp_path):

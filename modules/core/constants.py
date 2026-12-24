@@ -1036,6 +1036,20 @@ METADATA_SCHEMA_VERSION = 1
 #                                   none). 2.98, MINOR: a new endpoint and a
 #                                   response field.
 #
+#   POST /api/certificates/<domain>/reissue
+#                                   of a certificate issued from a CSR, without
+#                                   `csr`, re-submits the stored CSR, where it
+#                                   issued for a key CertMate generated and
+#                                   stopped being CSR-only (#1682). A SAN set
+#                                   other than the CSR's, a key option, or a
+#                                   stored CSR that is gone is a 400
+#                                   CERTIFICATE_REISSUE_REJECTED. A certificate
+#                                   the CA returns for another key fails the
+#                                   issuance (422) and is not published. 2.99.
+#                                   New answers to an existing request, which
+#                                   the rule below calls MAJOR; counted as the
+#                                   fix it is, the precedent being 2.31.
+#
 # Bump the MINOR when the surface grows in a way a caller can ignore: a new
 # endpoint, a new field on a response, a new optional request field. Bump the
 # MAJOR when something a caller may depend on goes away or changes meaning: an
@@ -1060,7 +1074,7 @@ METADATA_SCHEMA_VERSION = 1
 # snapshot lists these), a route with no 2xx answer (listed with its reason), the
 # dashboard's /api/web/ calls, or a change of MEANING with the structure
 # unchanged: for those, read the rule and move the number yourself.
-API_CONTRACT_VERSION = '2.98'
+API_CONTRACT_VERSION = '2.99'
 
 # Protocols the deployment probe can speak. A domain fact, not an API one: the
 # service validates against it and modules/api/tls_probe drives it (#672 — it
