@@ -532,9 +532,17 @@
                                                class="mt-1 block w-full border border-border rounded-md py-2 px-3 bg-input text-foreground"
                                                placeholder="arn:aws:iam::123456789012:role/CertMateRoute53">
                                     </div>
+                                    <div>
+                                        <label for="route53_hosted_zone_id" class="block text-sm font-medium text-label">Hosted zone ID for DNS alias (optional)</label>
+                                        <input type="text" id="route53_hosted_zone_id" name="route53_hosted_zone_id"
+                                               class="mt-1 block w-full border border-border rounded-md py-2 px-3 bg-input text-foreground"
+                                               placeholder="Z0123456789ABCDEFGHIJ"
+                                               spellcheck="false">
+                                    </div>
                                 </div>
                                 <p class="mt-2 text-sm text-muted">
                                     Use access keys or the container's AWS credential chain (EC2/ECS/EKS role). Optionally assume a role with Route53 permissions.
+                                    In DNS alias mode CertMate finds the alias zone by its SOA; a hosted zone ID names it instead, and no zone lookup runs.
                                 </p>
                             </div>
                         </div>

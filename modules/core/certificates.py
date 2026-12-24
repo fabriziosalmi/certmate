@@ -2162,12 +2162,12 @@ class CertificateManager:
                     f"ACME-DNS domain_alias must match configured subdomain '{configured_alias}'"
                 )
 
-        # Note: for Azure the DNS alias hook resolves the (possibly
-        # sub-delegated) hosted zone at runtime via Lexicon's
-        # resolve_zone_name (dnspython SOA lookup). We deliberately do NOT
-        # pre-resolve it here — tldextract-style pre-resolution collapsed
-        # sub-delegated zones to the registered domain and broke issuance
-        # (issue #243).
+        # Note: for Azure and Route53 the DNS alias hook resolves the
+        # (possibly sub-delegated) hosted zone at runtime via Lexicon's
+        # resolve_zone_name (dnspython SOA lookup), unless a Route53 account
+        # names its hosted_zone_id. We deliberately do NOT pre-resolve it
+        # here: tldextract-style pre-resolution collapsed sub-delegated zones
+        # to the registered domain and broke issuance (issues #243, #1681).
 
         fd, path = tempfile.mkstemp(prefix='certmate-dns-alias-', suffix='.json')
         config_path = Path(path)

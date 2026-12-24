@@ -1,5 +1,5 @@
 {
- "contract_version": "2.99",
+ "contract_version": "2.100",
  "models": {
   "ACMEDNSConfig": {
    "properties": {
@@ -1367,6 +1367,9 @@
       "access_keys",
       "iam_role"
      ],
+     "type": "string"
+    },
+    "hosted_zone_id": {
      "type": "string"
     },
     "region": {

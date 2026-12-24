@@ -41,7 +41,9 @@ def create_api_models(api):
         'region': fields.String(description='AWS Region', default='us-east-1'),
         'auth_mode': fields.String(description='access_keys (default) or iam_role',
                                    enum=['access_keys', 'iam_role']),
-        'assume_role_arn': fields.String(description='Optional AWS role ARN to assume via STS')
+        'assume_role_arn': fields.String(description='Optional AWS role ARN to assume via STS'),
+        'hosted_zone_id': fields.String(description='Optional hosted zone ID for DNS alias mode; '
+                                                    'when set, no zone lookup runs')
     })
 
     azure_model = api.model('AzureConfig', {

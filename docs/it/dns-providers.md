@@ -1,6 +1,6 @@
 # Provider DNS
 
-<!-- CERTMATE-TRANSLATED-FROM 58a7b1233a603504 -->
+<!-- CERTMATE-TRANSLATED-FROM 15bb95f7f583b4bb -->
 
 CertMate supporta un'ampia gamma di provider DNS per le challenge DNS-01 di Let's Encrypt tramite plugin certbot individuali. La lista completa si trova nella tabella seguente.
 
@@ -731,6 +731,8 @@ Cloudflare, PowerDNS e Route53 utilizzano tutti la stessa forma di richiesta:
   "domain_alias": "validation.example.org"
 }
 ```
+
+Per **Route53**, CertMate trova la zona ospitata dell'alias con una ricerca SOA in tempo reale, quindi una zona di validazione delegata sotto un dominio registrato, come `acme-val.example.com` accanto a `example.com` nello stesso account AWS, è quella che riceve il record TXT. Se l'host di CertMate non vede quella zona nel DNS (DNS split-horizon), o l'account contiene anche una zona ospitata privata con lo stesso nome, impostare `hosted_zone_id` sull'account DNS Route53 con l'ID della zona ospitata che contiene l'alias, per esempio `Z0123456789ABCDEFGHIJ`. CertMate scrive allora in quella zona e non esegue alcuna ricerca di zona; l'account ha bisogno di `route53:GetHostedZone` su di essa. Il campo viene letto solo in modalità alias DNS: l'emissione normale con `certbot-dns-route53` sceglie da sola la zona ospitata pubblica più specifica.
 
 Per ACME-DNS, `domain_alias` deve corrispondere esattamente al `subdomain`/fulldomain ACME-DNS configurato. CertMate aggiorna direttamente quel record ACME-DNS e non tenta la pulizia perché ACME-DNS memorizza l'ultimo valore di validazione.
 

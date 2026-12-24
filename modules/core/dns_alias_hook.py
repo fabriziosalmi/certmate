@@ -11,6 +11,7 @@ import argparse
 import base64
 import json
 import os
+import re
 import sys
 import time
 import urllib.error
@@ -156,6 +157,28 @@ def _google_service_account_value(provider_config):
     return f'base64::{encoded}'
 
 
+# A Route53 hosted zone ID as the console shows it (Z0123456789ABCDEFGHIJ) or
+# as the API returns it (/hostedzone/Z0123456789ABCDEFGHIJ). AWS caps the ID at
+# 32 characters. The check is there to catch a zone NAME typed into the field,
+# which AWS would only refuse at issuance, after the order was placed.
+_ROUTE53_ZONE_ID = re.compile(r'(?:/hostedzone/)?([A-Za-z0-9]{1,32})')
+
+
+def _route53_hosted_zone_id(provider_config):
+    """The account's optional `hosted_zone_id`, without the /hostedzone/
+    prefix, or None when it is not set."""
+    value = str(provider_config.get('hosted_zone_id') or '').strip()
+    if not value:
+        return None
+    match = _ROUTE53_ZONE_ID.fullmatch(value)
+    if not match:
+        raise DNSAliasError(
+            'Route53 hosted_zone_id must be a hosted zone ID such as '
+            'Z0123456789ABCDEFGHIJ, not a zone name'
+        )
+    return match.group(1)
+
+
 def _lexicon_config(provider, alias_domain, provider_config):
     base = {
         'provider_name': LEXICON_PROVIDER_MAP[provider],
@@ -176,6 +199,22 @@ def _lexicon_config(provider, alias_domain, provider_config):
             base['auth_access_secret'] = provider_config['secret_access_key']
         # For IAM / STS, Lexicon's boto3 client reads the full credentials,
         # including the session token, from the hook subprocess environment.
+        zone_id = _route53_hosted_zone_id(provider_config)
+        if zone_id:
+            # The operator named the hosted zone: Lexicon writes to it and
+            # runs no zone lookup, neither the SOA lookup nor the
+            # ListHostedZonesByName search. That covers a host whose resolver
+            # does not see the public zone (split-horizon DNS) and an account
+            # holding a private zone of the same name, which the name search
+            # can pick instead of the public one.
+            base['zone_id'] = zone_id
+        else:
+            # The zone comes from a live SOA lookup of the alias, as for
+            # Azure below (#243). Without it Lexicon guesses the zone with
+            # tldextract, which always collapses to the registered domain:
+            # test.example.net.acme-val.example.com went to the hosted zone
+            # example.com, not to the delegated acme-val.example.com (#1681).
+            base['resolve_zone_name'] = True
     elif provider == 'azure':
         _require(provider_config, 'subscription_id', 'resource_group', 'tenant_id', 'client_id', 'client_secret')
         base.update({
@@ -252,8 +291,10 @@ def _lexicon_change(config, validation, action):
 
     # The full alias FQDN is handed to Lexicon as the domain; Lexicon resolves
     # the owning zone (via tldextract by default, or dnspython when
-    # resolve_zone_name is set — see the azure branch of _lexicon_config) and
-    # writes the TXT record relative to it.
+    # resolve_zone_name is set, see the azure and route53 branches of
+    # _lexicon_config) and writes the TXT record relative to it. A Route53
+    # account with a hosted_zone_id skips the zone search: Lexicon reads it as
+    # route53:zone_id, a provider option.
     #
     # A ConfigResolver with explicitly nested dicts is required rather than a
     # flat dict handed to Client(): the legacy flat-dict path drops
