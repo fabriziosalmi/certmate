@@ -30,6 +30,10 @@
 #
 # Arguments are handed to uv for the two locks the image installs from, so an
 # advisory is a one-liner: `scripts/regenerate_lockfiles.sh --upgrade-package NAME`.
+# The locks resolved under requirements.constraints follow the image's pin from
+# there. The two that are not (publish and Galaxy) get the arguments too: without
+# them a package they share with the image stays where their own lock holds it, as
+# urllib3 2.8.0 did in requirements-publish.lock while the image moved to 2.8.1.
 #
 # Needs uv (https://docs.astral.sh/uv/): `pip install uv` or `brew install uv`.
 set -euo pipefail
@@ -150,7 +154,7 @@ PLATFORMS="$ALL_PLATFORMS"
 # installs nothing else.
 echo
 echo "=== requirements-publish.txt -> requirements-publish.lock ==="
-resolve requirements-publish.txt requirements-publish.lock
+resolve requirements-publish.txt requirements-publish.lock "$@"
 python3 scripts/lockfile.py write requirements-publish.txt "$WORK/$first.txt" requirements-publish.lock
 
 # Tools CI runs outside the image: flake8 for the lint job, and ansible-core in
@@ -175,7 +179,7 @@ for req in requirements-lint.txt requirements-galaxy.txt; do
     if [ "$req" = requirements-lint.txt ]; then
         resolve "$req" "$lock" -c requirements.constraints
     else
-        resolve "$req" "$lock"
+        resolve "$req" "$lock" "$@"
     fi
     python3 scripts/lockfile.py write "$req" "$WORK/$first.txt" "$lock"
     PYTHON_VERSION="$IMAGE_PYTHON_VERSION"

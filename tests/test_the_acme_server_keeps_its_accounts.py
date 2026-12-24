@@ -501,3 +501,90 @@ def test_the_store_names_the_account_that_has_the_key(app, registered):
     with pytest.raises(KeyInUse) as clash:
         store.create_account(existing['jwk'], existing['thumbprint'], [], None)
     assert clash.value.account_id == account_id
+
+
+# --- a key a client hands over is a public key ------------------------------------
+#
+# The EAB payload and a key change's oldKey are the account key in JWK form,
+# a public key. A private RSA key in either is refused as malformed, before
+# josepy builds a private key out of it; and the EAB MAC is checked before
+# the payload is read at all.
+
+def _private_jwk(key, members):
+    """The JWK of *key* with its public members and the private *members*."""
+    full = key.to_partial_json()
+    return {name: full[name] for name in ('kty', 'n', 'e', *members)}
+
+
+PRIVATE_MEMBERS = {'d-only': ('d',), 'd-and-crt': ('d', 'p', 'q', 'dp', 'dq', 'qi')}
+
+
+def _rsa_key_parses(monkeypatch):
+    """Every RSA JWK josepy decodes from here on, by the members it carried."""
+    import josepy
+    decode = josepy.JWKRSA.fields_from_json.__func__
+    seen = []
+
+    def spy(cls, jobj):
+        seen.append(sorted(jobj))
+        return decode(cls, jobj)
+
+    monkeypatch.setattr(josepy.JWKRSA, 'fields_from_json', classmethod(spy))
+    return seen
+
+
+@pytest.mark.parametrize('members', PRIVATE_MEMBERS.values(), ids=PRIVATE_MEMBERS.keys())
+def test_an_eab_that_binds_a_private_key_is_refused(app, eab, members):
+    """The payload is the account's own key, with its MAC right: only the private members are wrong."""
+    import josepy
+    from josepy import b64
+    client = AcmeTestClient(app, key=rsa_key())
+    header = {'alg': 'HS256', 'kid': eab['kid'], 'url': client.url('new-account')}
+    payload = json.dumps(_private_jwk(client.key, members)).encode()
+    signed = raw_jws(header, payload, josepy.JWKOct(key=b64.b64decode(eab['hmac_key'])), josepy.HS256)
+    response = client.post('new-account', {'externalAccountBinding': signed}, kid=None)
+    assert response.status_code == 400 and problem(response, 'payload is not a JWK') == 'malformed'
+    assert client.new_account(eab).status_code == 201
+
+
+def test_the_eab_mac_is_checked_before_the_key_it_binds_is_read(client, eab, monkeypatch):
+    import josepy
+    stranger = rsa_key()
+    seen = _rsa_key_parses(monkeypatch)
+    josepy.JWK.from_json(stranger.public_key().to_partial_json())
+    assert seen == [['e', 'kty', 'n']], 'the spy does not see the RSA keys josepy decodes'
+    seen.clear()
+
+    header = {'alg': 'HS256', 'kid': eab['kid'], 'url': client.url('new-account')}
+    payload = json.dumps(_private_jwk(stranger, PRIVATE_MEMBERS['d-and-crt'])).encode()
+    signed = raw_jws(header, payload, josepy.JWKOct(key=os.urandom(32)), josepy.HS256)
+    response = client.post('new-account', {'externalAccountBinding': signed}, kid=None)
+    assert response.status_code == 403 and problem(response, 'MAC does not verify') == 'unauthorized'
+    assert seen == [], 'an EAB whose MAC does not verify had its payload decoded as a key'
+
+
+@pytest.mark.parametrize('members', PRIVATE_MEMBERS.values(), ids=PRIVATE_MEMBERS.keys())
+def test_a_key_change_whose_old_key_is_private_is_refused(app, eab, members):
+    """oldKey is the account's own key: only the private members are wrong."""
+    client = AcmeTestClient(app, key=rsa_key())
+    assert client.new_account(eab).status_code == 201
+    new_key = ec_key()
+    header = {'alg': 'ES256', 'url': client.url('key-change'), 'jwk': new_key.public_key().to_partial_json()}
+    payload = json.dumps({'account': client.account_url, 'oldKey': _private_jwk(client.key, members)}).encode()
+    response = client.post('key-change', raw_jws(header, payload, new_key))
+    assert response.status_code == 400 and problem(response, 'must carry account and oldKey') == 'malformed'
+    assert client.post(client.account_url, None).status_code == 200
+
+
+def test_an_account_stored_with_private_members_reads_only_its_public_key(app, eab, monkeypatch):
+    """An account registered with a key that carried its private members still signs in, cheaply."""
+    client = AcmeTestClient(app, key=rsa_key())
+    assert client.new_account(eab).status_code == 201
+    store = app.extensions['certmate_container'].managers['acme_server'].store
+    account_id = client.account_url.rsplit('/', 1)[-1]
+    stored = store.account(account_id)
+    store.change_key(account_id, json.dumps(_private_jwk(client.key, PRIVATE_MEMBERS['d-and-crt'])),
+                     stored['thumbprint'])
+    seen = _rsa_key_parses(monkeypatch)
+    assert client.post(client.account_url, None).status_code == 200
+    assert seen and all(members == ['e', 'kty', 'n'] for members in seen), seen
