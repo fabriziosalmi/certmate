@@ -1,5 +1,5 @@
 {
- "contract_version": "2.97",
+ "contract_version": "2.98",
  "models": {
   "ACMEDNSConfig": {
    "properties": {
@@ -620,6 +620,9 @@
     },
     "oldest_active_issuance": {
      "type": "string"
+    },
+    "pending_reissue": {
+     "type": "object"
     },
     "private_key_present": {
      "type": "boolean"
@@ -1614,6 +1617,19 @@
     "200": null
    }
   },
+  "DELETE /certificates/{X}/pending-reissue": {
+   "parameters": {
+    "path:{X}": {
+     "required": true,
+     "shape": {
+      "type": "string"
+     }
+    }
+   },
+   "responses": {
+    "200": null
+   }
+  },
   "DELETE /dns/{X}/accounts/{X}": {
    "parameters": {
     "path:{X}": {
@@ -2562,6 +2578,25 @@
   },
   "PUT /certificates/{X}/auto-renew": {
    "parameters": {
+    "path:{X}": {
+     "required": true,
+     "shape": {
+      "type": "string"
+     }
+    }
+   },
+   "responses": {
+    "200": null
+   }
+  },
+  "PUT /certificates/{X}/pending-reissue": {
+   "parameters": {
+    "body:payload": {
+     "required": true,
+     "shape": {
+      "$ref": "#/definitions/ReissueCertificate"
+     }
+    },
     "path:{X}": {
      "required": true,
      "shape": {

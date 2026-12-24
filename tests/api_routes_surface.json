@@ -20,7 +20,7 @@
    "headers": "the HTTP headers the delivery sends, set by the code"
   }
  },
- "contract_version": "2.97",
+ "contract_version": "2.98",
  "known_defects": {},
  "maps": {
   "GET /api/client-certs/stats": [
@@ -147,6 +147,30 @@
      "dict"
     ],
     "error": [
+     "str"
+    ]
+   },
+   "404": {
+    ".": [
+     "dict"
+    ],
+    "code": [
+     "str"
+    ],
+    "error": [
+     "str"
+    ]
+   }
+  },
+  "DELETE /api/certificates/<X>/pending-reissue": {
+   "200": {
+    ".": [
+     "dict"
+    ],
+    "domain": [
+     "str"
+    ],
+    "message": [
      "str"
     ]
    },
@@ -1033,6 +1057,48 @@
     "[].oldest_active_issuance": [
      "null"
     ],
+    "[].pending_reissue": [
+     "dict"
+    ],
+    "[].pending_reissue.account_id": [
+     "str"
+    ],
+    "[].pending_reissue.acme_profile": [
+     "null"
+    ],
+    "[].pending_reissue.alias_dns_provider": [
+     "null"
+    ],
+    "[].pending_reissue.ca_account_id": [
+     "null"
+    ],
+    "[].pending_reissue.ca_provider": [
+     "str"
+    ],
+    "[].pending_reissue.challenge_type": [
+     "str"
+    ],
+    "[].pending_reissue.dns_provider": [
+     "str"
+    ],
+    "[].pending_reissue.domain_alias": [
+     "null"
+    ],
+    "[].pending_reissue.elliptic_curve": [
+     "null"
+    ],
+    "[].pending_reissue.key_size": [
+     "null"
+    ],
+    "[].pending_reissue.key_type": [
+     "null"
+    ],
+    "[].pending_reissue.san_domains": [
+     "list"
+    ],
+    "[].pending_reissue.san_domains[]": [
+     "str"
+    ],
     "[].private_key_present": [
      "bool"
     ],
@@ -1219,6 +1285,9 @@
     ],
     "notes": [
      "str"
+    ],
+    "pending_reissue": [
+     "null"
     ],
     "private_key_present": [
      "bool"
@@ -6554,6 +6623,44 @@
      "str"
     ],
     "hint": [
+     "str"
+    ]
+   }
+  },
+  "PUT /api/certificates/<X>/pending-reissue": {
+   "200": {
+    ".": [
+     "dict"
+    ],
+    "domain": [
+     "str"
+    ],
+    "message": [
+     "str"
+    ]
+   },
+   "400": {
+    ".": [
+     "dict"
+    ],
+    "errors": [
+     "dict"
+    ],
+    "errors.san_domains": [
+     "str"
+    ],
+    "message": [
+     "str"
+    ]
+   },
+   "404": {
+    ".": [
+     "dict"
+    ],
+    "code": [
+     "str"
+    ],
+    "error": [
      "str"
     ]
    }

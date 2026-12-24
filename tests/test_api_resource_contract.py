@@ -33,7 +33,7 @@ EXPECTED_RESOURCES = {
     'CertificateDetail',
     'CertificateDeploymentStatus', 'CertificateDeploymentBrowserReports',
     'DownloadCertificate', 'DownloadCertificateFile',
-    'RenewCertificate', 'CertificateReissue', 'ReissueKeyless',
+    'RenewCertificate', 'CertificateReissue', 'ReissueKeyless', 'PendingReissue',
     'CertificateJob', 'CertificateJobs', 'CertificateAutoRenew',
     'CertificateRunDeploy', 'CheckDNSAlias', 'CheckCAA', 'ProbeEndpoint', 'CertificateDNSAliasCheck',
     'InventoryList', 'InventoryRecord', 'InventoryConfig', 'InventoryScan', 'InventoryDomains',
