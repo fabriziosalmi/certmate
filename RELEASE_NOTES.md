@@ -4,6 +4,10 @@ One file per release, in [docs/releases/](docs/releases/). This page is
 generated from them by `scripts/build_release_index.py`; edit the release file,
 not this list.
 
+## v2.64.3 (the ACME server reads every client key as a public key only, and the image installs josepy 2.4.0, urllib3 2.8.1 and filelock 4.4.2)
+
+[Read the notes](docs/releases/v2.64.3.md)
+
 ## v2.64.2 (the image installs certbot 5.10.0, pydantic 2.14.4, soupsieve 4.1.4 and filelock 4.3.3, past eleven advisories published only in their projects' own repositories, and its security scan now reads those repositories)
 
 [Read the notes](docs/releases/v2.64.2.md)
