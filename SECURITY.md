@@ -383,6 +383,7 @@ the way the image's builder installs them, 126 packages.
 | GHSA-g36m-r6gw-cj73 | HIGH | `anyio` | >= 4.5.0, <= 4.16.0 | `run_process()` and `open_process()` run a single path-like command through the shell | no release (4.16.0 is the newest) |
 | GHSA-2r6w-vc63-g3hx | HIGH | `apscheduler` | >= 3.0.0, <= 3.11.x | every persistent job store unpickles the stored job state, with no signature | no 3.x release (3.11.4 is the newest) |
 | GHSA-2mw8-rwrm-44hv | MEDIUM | `authlib` | < 1.9.12 | the OAuth 1 server and resource protectors accept a captured signed request replayed with its nonce encoded again, or with a `realm` or a repeated form value changed | 1.9.12 |
+| GHSA-7wgf-r6fq-5h3c | MEDIUM | `authlib` | < 1.10.0 | `authlib.jose` imports an RSA JWK that has `d` and no CRT members by trying to factor `n`, up to 500 attempts that a crafted key makes fail | 1.10.0 |
 | GHSA-5c98-gc4v-vm2w | MEDIUM | `soupsieve` | >= 1.9.5, <= 4.1.5 | `:placeholder-shown` takes time quadratic in the number of nested `textarea` elements | 4.1.6 |
 | GHSA-rqcv-5q3h-rchq | HIGH | `parsedatetime` | <= 2.6 | `Calendar.parse()` and `parseDT()` take time exponential in the number of modifier words in text that is not a date | 2.6.1 |
 | GHSA-hcfq-rmj8-5w74 | HIGH | `parsedatetime` | <= 2.6 | `Calendar.parse()`, `parseDT()` and `nlp()` take time quadratic in the length of the input | 2.6.1 |
@@ -419,6 +420,25 @@ client it registers names a discovery document and no `request_token_url`, which
 is what would make an Authlib client OAuth 1. No installed file outside `authlib`
 imports `authlib` at all. It goes when 1.9.12, published on 2026-12-16, is past
 the cooldown on 2026-12-23, and the floor in `requirements.txt` moves to it.
+
+**`Authlib`, GHSA-7wgf-r6fq-5h3c.** The defect is in `authlib.jose`, which
+recovers the primes of an RSA JWK that carries `d` but not `p`, `q`, `dp`, `dq`
+and `qi`; a crafted key makes every attempt fail. CertMate does not load
+`authlib.jose`: importing `modules/core/oidc.py` and Authlib's Flask client
+leaves no `authlib.jose` module in `sys.modules`, because Authlib's OpenID
+Connect client checks the id_token with joserfc. joserfc 1.7.7, which the image
+installs, has the same recovery, and the advisory says it was reported
+separately; no joserfc release changes it yet (1.8.0 is the newest). Measured on
+2026-12-23, joserfc's `KeySet.import_key_set()` takes 16.34 s of CPU on such a
+key against 0.08 s on a valid one, and then refuses it. CertMate passes it only
+the JWKS that the configured identity provider publishes at the `jwks_uri` of
+its discovery document. Whoever controls that document can already publish a
+key of their own and sign an id_token that CertMate accepts, and only an account
+with the `admin` role can set the issuer (`/api/auth/oidc/settings`; the bulk
+settings save refuses the `oidc` key). The `authlib.jose` part goes when 1.10.0,
+published on 2026-12-21, is past the cooldown on 2026-12-28 and the floor in
+`requirements.txt` moves to it; the joserfc part goes when joserfc publishes a
+fix.
 
 **`soupsieve`, GHSA-5c98-gc4v-vm2w.** The cost is paid only when a selector
 that contains `:placeholder-shown` runs over untrusted markup. soupsieve is
