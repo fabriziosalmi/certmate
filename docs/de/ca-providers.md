@@ -1,6 +1,6 @@
 # Zertifizierungsstellen (CA) Anbieter
 
-<!-- CERTMATE-TRANSLATED-FROM 088016d2b3fb43f6 -->
+<!-- CERTMATE-TRANSLATED-FROM 69e2fbea5b1f393c -->
 
 CertMate unterstützt mehrere Zertifizierungsstellen-Anbieter, sodass Sie die für Ihre Anforderungen am besten geeignete CA auswählen können.
 
@@ -346,7 +346,7 @@ Sie können in CertMate optional das Stamm-CA-Zertifikat angeben, um bei der Zer
 ### Actalis
 - **`Your account only grants single-domain 90-days DV certificates`**: Der kostenlose Tarif lehnt SAN/Multi-Domain-Anfragen ab — stellen Sie je ein Zertifikat pro Hostname aus oder upgraden Sie den Tarif
 - **Ungültige EAB-Zugangsdaten**: Rufen Sie neue Zugangsdaten aus dem Kundenbereich unter Manage with ACME ab
-- **Wildcard abgelehnt**: Wildcard-Zertifikate sind bei Actalis über ACME nicht verfügbar
+- **`Selected CA does not support wildcard certificates`**: Actalis stellt über ACME keine Wildcard-Zertifikate aus. Deshalb lehnt CertMate eine Anfrage mit einem `*.`-Namen (als Domain oder SAN) mit HTTP 400 ab, bevor die CA kontaktiert wird. Fordern Sie ein Zertifikat pro Hostname an
 
 ### Sectigo
 - **Ungültige EAB-Zugangsdaten**: Gleichen Sie KID und HMAC mit den Details des ausgewählten SCM-ACME-Kontos ab

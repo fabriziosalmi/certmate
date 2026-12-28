@@ -1,6 +1,6 @@
 # Fournisseurs d'autorité de certification (CA)
 
-<!-- CERTMATE-TRANSLATED-FROM 088016d2b3fb43f6 -->
+<!-- CERTMATE-TRANSLATED-FROM 69e2fbea5b1f393c -->
 
 CertMate supporte plusieurs fournisseurs d'autorité de certification, vous permettant de choisir la CA la plus adaptée à vos besoins.
 
@@ -338,7 +338,7 @@ Vous pouvez optionnellement fournir le certificat racine CA dans CertMate pour l
 ### Actalis
 - **`Your account only grants single-domain 90-days DV certificates`** : Le plan gratuit rejette les requêtes SAN/multi-domaines — émettez un certificat par nom d'hôte ou passez à un plan supérieur
 - **Identifiants EAB invalides** : Récupérez des identifiants frais depuis l'espace client sous Manage with ACME
-- **Wildcard rejeté** : Les certificats wildcard ne sont pas disponibles via ACME chez Actalis
+- **`Selected CA does not support wildcard certificates`** : Actalis n'émet pas de certificats wildcard via ACME, donc CertMate refuse avec HTTP 400 une demande contenant un nom `*.` (comme domaine ou SAN) avant de contacter la CA. Demandez un certificat par nom d'hôte
 
 ### Sectigo
 - **Identifiants EAB invalides** : Vérifiez le KID et le HMAC par rapport aux détails du compte ACME SCM sélectionné
