@@ -368,15 +368,17 @@ open; they are not what protects the image now.
 
 The image installs a version that each of these advisories names, and does not
 yet install one that fixes it: for `anyio` and `APScheduler` no release does,
-and for `Authlib`, `soupsieve` and `parsedatetime` the fixed release is younger
-than Dependabot's seven-day cooldown. `scripts/check_resolved_advisories.py`
+and for `Authlib`, `soupsieve`, `parsedatetime`, `jsonpickle` and
+`python-dotenv` the fixed release is younger than Dependabot's seven-day
+cooldown. `scripts/check_resolved_advisories.py`
 lists them on every build and passes only because they are named here. Each one
 is reached through a specific call or file; the paragraphs below say which, why
 CertMate does not reach it, and what removes it. The `anyio` and `APScheduler` rows were measured
 on 2026-12-11 inside the image built from these locks; the `Authlib`,
 `soupsieve` and `parsedatetime` rows on 2026-12-22 and 2026-12-23, in a Python
 3.12 environment installed from `requirements-build.lock` and `requirements.lock`
-the way the image's builder installs them, 126 packages.
+the way the image's builder installs them, 126 packages; the `jsonpickle` and
+`python-dotenv` rows on 2026-12-28 the same way, 127 packages.
 
 | Advisory | Severity | Package | Affected | Defect | Fixed in |
 | --- | --- | --- | --- | --- | --- |
@@ -387,6 +389,8 @@ the way the image's builder installs them, 126 packages.
 | GHSA-5c98-gc4v-vm2w | MEDIUM | `soupsieve` | >= 1.9.5, <= 4.1.5 | `:placeholder-shown` takes time quadratic in the number of nested `textarea` elements | 4.1.6 |
 | GHSA-rqcv-5q3h-rchq | HIGH | `parsedatetime` | <= 2.6 | `Calendar.parse()` and `parseDT()` take time exponential in the number of modifier words in text that is not a date | 2.6.1 |
 | GHSA-hcfq-rmj8-5w74 | HIGH | `parsedatetime` | <= 2.6 | `Calendar.parse()`, `parseDT()` and `nlp()` take time quadratic in the length of the input | 2.6.1 |
+| GHSA-vf7w-wq6w-898c | MEDIUM | `jsonpickle` | >= 0.9.4, <= 4.1.4 | with the numpy handlers registered, `jsonpickle.decode()` of crafted JSON reads memory outside the array buffer | 5.0.0 |
+| GHSA-3f4c-pq79-c39p | HIGH | `python-dotenv` | >= 0.21.0, <= 1.2.4 | `dotenv list --format=shell` (and `export`) writes variable names unquoted, so evaluating its output runs a crafted name | 1.2.5 |
 
 **`anyio`, GHSA-g36m-r6gw-cj73.** The shell runs only when
 `anyio.run_process()` or `anyio.open_process()` receives a single path-like
@@ -465,6 +469,29 @@ backup archive, and a restore takes the `admin` role, which can already replace
 every certificate and private key. A renewal slowed down this way stops at the
 30-minute cap on `certbot renew` in `renew_certificate`. Both go when 2.6.1,
 published on 2026-12-22, is past the cooldown on 2026-12-29.
+
+**`jsonpickle`, GHSA-vf7w-wq6w-898c.** The read happens only after
+`jsonpickle.ext.numpy.register_handlers()` and only on JSON an attacker
+writes. numpy is not installed, so the numpy handlers cannot be registered, and
+no installed file outside `jsonpickle` names `jsonpickle.ext.numpy`. CertMate's
+own code does not import `jsonpickle`. In the image one file does,
+`digitalocean/Firewall.py` (from `python-digitalocean`, which
+`certbot-dns-digitalocean` requires), and it decodes only the JSON it has just
+encoded from its own firewall rule objects; no installed file outside
+`digitalocean` uses its `Firewall`. It goes when 5.0.0, published on
+2026-12-27, is past the cooldown on 2027-01-03; it is a major release, so the
+upgrade is checked on its own.
+
+**`python-dotenv`, GHSA-3f4c-pq79-c39p.** The defect is in the `dotenv list`
+command of the `dotenv` CLI, and it runs commands only when a shell evaluates
+that output for a `.env` file an attacker wrote. CertMate's own code does not
+import `dotenv`, and nothing in the image runs the `dotenv` CLI: no installed
+file outside `dotenv` names `dotenv.cli`, and neither the Dockerfile nor a
+script calls it. The three installed files that import `dotenv` (`flask/cli.py`,
+`msal/__main__.py`, `pydantic/v1/env_settings.py`) only load a `.env` file,
+which the advisory does not concern. It goes when 1.2.5, published on
+2026-12-26, is past the cooldown on 2027-01-02, and the pin in
+`requirements.txt` and `requirements-minimal.txt` moves to it.
 
 `filelock` 4.4.2, which fixes GHSA-wr33-425q-xc9r and GHSA-57mj-2m8m-5rrq, has
 been past the cooldown since 2026-12-17 and is in the locks.
