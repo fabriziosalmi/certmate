@@ -322,6 +322,16 @@ class CertificateService:
             prepared['_event_details'] = dict(event_details)
         return self.issue_create(prepared)
 
+    def _refuse_wildcard_the_ca_does_not_issue(self, ca_provider, names):
+        """A wildcard asked of a CA whose catalogue entry says it issues none
+        is refused before anything is sent to it (the import path already
+        asks the same question)."""
+        ca = self._certs.ca_manager
+        info = (ca.ca_providers.get(ca_provider) if ca is not None else None) or {}
+        if info.get('supports_wildcard', True) is False and any(
+                isinstance(n, str) and n.startswith('*.') for n in names):
+            raise ValueError('Selected CA does not support wildcard certificates')
+
     def prepare_create(self, *, domain, san_domains=None, dns_provider=None,
                         account_id=None, ca_provider=None, ca_account_id=None, challenge_type=None,
                         domain_alias=None, alias_dns_provider=None,
@@ -450,6 +460,7 @@ class CertificateService:
         settings = self._settings.load_settings()
         if not ca_provider:
             ca_provider = settings.get('default_ca', 'letsencrypt')
+        self._refuse_wildcard_the_ca_does_not_issue(ca_provider, csr_names or [domain, *san_domains])
         if ip_identifier:
             # Refused here as well as at issuance, so an asynchronous create
             # answers 400 rather than 202 and a job that fails.
@@ -1392,6 +1403,8 @@ class CertificateService:
         settings = self._settings.load_settings()
         if not ca_provider:
             ca_provider = settings.get('default_ca', 'letsencrypt')
+        self._refuse_wildcard_the_ca_does_not_issue(
+            ca_provider, csr_names or [metadata.get('host') or domain, *san_domains])
         if ip_for_cert_name(domain):
             challenge_type, acme_profile = _ip_request_shape(
                 ca_provider=ca_provider, challenge_type=challenge_type,

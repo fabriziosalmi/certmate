@@ -336,7 +336,7 @@ You can optionally provide the root CA certificate in CertMate for trust chain v
 ### Actalis
 - **`Your account only grants single-domain 90-days DV certificates`**: The free plan rejects SAN/multi-domain requests — issue one certificate per hostname or upgrade the plan
 - **Invalid EAB credentials**: Retrieve fresh credentials from the customer area under Manage with ACME
-- **Wildcard rejected**: Wildcard certificates are not available via ACME at Actalis
+- **`Selected CA does not support wildcard certificates`**: Actalis does not issue wildcard certificates via ACME, so CertMate refuses a request with a `*.` name (as the domain or a SAN) with HTTP 400 before contacting the CA. Request one certificate per hostname
 
 ### Sectigo
 - **Invalid EAB credentials**: Verify the KID and HMAC against the selected SCM ACME account details
