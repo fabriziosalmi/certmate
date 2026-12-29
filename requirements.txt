@@ -105,10 +105,10 @@ certbot-dns-desec==1.3.2
 #   pip install certbot-dns-scaleway==0.0.7
 
 # Cloud SDK dependencies
-boto3==1.44.18                    # AWS support
+boto3==1.45.6                    # AWS support
 azure-identity==1.27.1             # Azure support
 azure-mgmt-dns==9.0.0              # Azure DNS support (CertMate's own hook; tests/test_azure_dns_hook.py runs it on this pin)
-google-cloud-dns==0.37.2           # Google Cloud support
+google-cloud-dns==0.37.4           # Google Cloud support
 hvac==2.4.0                        # HashiCorp Vault storage backend, in the image since #1422 asked for it: a pure-Python wheel of 156 KB whose one required dependency, requests, is already here. requirements-vault-storage.txt still installs it on requirements-minimal.txt.
 cloudflare==5.8.0                  # Cloudflare API support. certbot-dns-cloudflare 5.10.0 needs `cloudflare>=4.0` and declares no upper bound; the SDK changes its shape between majors, so it stays held and moves with the plugin (#568, #103)
 dns-lexicon==3.25.1                # Provider-neutral DNS API support for alias mode
@@ -119,7 +119,7 @@ dnspython==2.9.2                   # Used directly: CAA lookups (modules/core/ca
 requests==2.34.2
 tldextract==5.4.0                  # Used directly: the registrable domain for registration expiry (modules/core/domain_registration.py), from its bundled Public Suffix List, offline. Previously only transitive, through dns-lexicon.
 python-dotenv==1.2.4
-APScheduler==3.11.3
+APScheduler==3.11.4
 cryptography==51.0.1               # certbot 5.10.0 and acme 5.10.0 require cryptography>=47 and pyopenssl 26.5.1 requires >=49,<52, so pip refuses a pin outside that window. None of the advisories SECURITY.md recorded against 46.x applies to 51.x (4 advisories on 46.0.7, none on 51.0.1).
 pyopenssl==26.5.1                  # Requires cryptography>=49,<52 (see the line above). acme 5.10.0 asks only for pyOpenSSL>=25.0.0.
 bcrypt==5.1.0                      # Secure password hashing
@@ -129,7 +129,7 @@ Authlib>=1.9.11,<2.0.0             # OIDC/OAuth2 client (Authorization Code + PK
 gunicorn==27.0.1
 
 # Monitoring and metrics
-prometheus_client==0.26.0
+prometheus_client==0.27.0
 
 # Not a test-only dependency, despite the name, and not removable today: the
 # certbot arvancloud, hetzner and infomaniak plugins each declare

@@ -24,7 +24,7 @@ dnspython==2.9.2                   # Used directly: CAA lookups (modules/core/ca
 requests==2.34.2
 tldextract==5.4.0                  # Used directly: the registrable domain for registration expiry (modules/core/domain_registration.py), from its bundled Public Suffix List, offline. Previously only transitive, through dns-lexicon.
 python-dotenv==1.2.4
-APScheduler==3.11.3
+APScheduler==3.11.4
 cryptography==51.0.1               # certbot/acme 5.10.0 need >=47 and pyopenssl 26.5.1 needs >=49,<52. See requirements.txt.
 pyopenssl==26.5.1                  # Requires cryptography>=49,<52. See requirements.txt.
 
