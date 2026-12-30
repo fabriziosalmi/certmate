@@ -6,6 +6,7 @@ existed, but the only CI invocation was ``-m "not ui"``, so they ran nowhere
 and two of them silently went stale. If a marker carries tests but is excluded
 by *every* CI ``-m`` expression, this test fails.
 """
+import ast
 import pathlib
 import re
 
@@ -59,12 +60,29 @@ def _ci_marker_exprs(declared):
     return exprs
 
 
+def _truth(node, ns):
+    """The value of a `-m` expression's tree: marker names joined by and, or,
+    not and parentheses, which is all pytest's -m grammar has. Anything else,
+    or a name that is not a declared marker, raises."""
+    if isinstance(node, ast.Expression):
+        return _truth(node.body, ns)
+    if isinstance(node, ast.Name):
+        return ns[node.id]
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
+        return not _truth(node.operand, ns)
+    if isinstance(node, ast.BoolOp) and isinstance(node.op, ast.And):
+        return all(_truth(value, ns) for value in node.values)
+    if isinstance(node, ast.BoolOp) and isinstance(node.op, ast.Or):
+        return any(_truth(value, ns) for value in node.values)
+    raise ValueError(f'not a marker expression: {ast.dump(node)}')
+
+
 def _selects(expr, marker, declared):
     """True if `expr` selects a test carrying ONLY `marker`."""
     ns = {m: (m == marker) for m in declared}
     try:
-        return bool(eval(expr, {"__builtins__": {}}, ns))  # noqa: S307 - our own workflow strings
-    except Exception:
+        return _truth(ast.parse(expr, mode='eval'), ns)
+    except (SyntaxError, KeyError, ValueError):
         return False
 
 
