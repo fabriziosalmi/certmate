@@ -19,8 +19,8 @@ let server;
 let child;
 
 function cleanup() {
-  try { if (child) child.kill(); } catch (e) {}
-  try { if (server) server.close(); } catch (e) {}
+  try { if (child) child.kill(); } catch (e) { /* already exited: nothing to stop */ }
+  try { if (server) server.close(); } catch (e) { /* already closed: nothing to stop */ }
 }
 function fail(msg) {
   console.error("FAIL:", msg);

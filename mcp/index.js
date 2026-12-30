@@ -266,7 +266,9 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         } catch (e) {
           try {
             errText += `: ${await response.text()}`;
-          } catch (e2) {}
+          } catch (e2) {
+            // The body could not be read either: the status alone is the message.
+          }
         }
         throw new Error(errText);
       }
