@@ -28,7 +28,10 @@ const fs = require('fs');
 global.window = global;
 global.setTimeout = () => 0; global.clearTimeout = () => {}; global.setInterval = () => 0;
 global.localStorage = {getItem() { return null; }, setItem() {}};
-const list = {innerHTML: '', children: [1], querySelectorAll() { return []; }, querySelector() { return null; }};
+// The rows are DOM nodes (CertMate.el): the list is an element that holds them.
+const fakeDom = require(require('path').join(process.argv[1], '..', '..', '..', 'tests', 'fake_dom.js'));
+const fakeDocument = fakeDom.createDocument();
+const list = fakeDocument.createElement('tbody');
 const searchBox = {value: ''};
 const elements = {
   createCertForm: {addEventListener() {}}, certificatesList: list, certificateSearch: searchBox,
@@ -37,7 +40,8 @@ const elements = {
 const head = {style: {}, classList: {remove() {}}};
 global.document = {addEventListener() {}, getElementById(id) { return elements[id] || null; },
   querySelector(selector) { return selector === '#certificatesTable thead' ? head : null; },
-  querySelectorAll() { return []; }};
+  querySelectorAll() { return []; }, createElement: fakeDocument.createElement,
+  createTextNode: fakeDocument.createTextNode, createDocumentFragment: fakeDocument.createDocumentFragment};
 eval(fs.readFileSync(process.argv[1], 'utf8'));
 CertMate.actions = () => {}; CertMate.globalActions = () => {};
 const source = fs.readFileSync(process.argv[2], 'utf8').replace(/\}\)\(\);\s*$/, `

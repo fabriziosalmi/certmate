@@ -6,6 +6,8 @@
     'use strict';
 
     var escapeHtml = CertMate.escapeHtml;
+    // Markup built as DOM nodes (CertMate.el): no value is parsed as HTML.
+    function dom(tag, attrs, children) { return CertMate.el(tag, attrs, children); }
 
     // DNS provider definitions with required fields.
     // Field keys must match modules/core/utils.py _MULTI_PROVIDER_REQUIRED_FIELDS
@@ -310,7 +312,7 @@
     function renderStepIndicator() {
         var el = document.getElementById('wizardSteps');
         if (!el) return;
-        var html = '';
+        var steps = [];
         for (var i = 1; i <= 3; i++) {
             var cls = i === state.step
                 ? 'w-8 h-8 rounded-full bg-primary text-white flex items-center justify-center text-sm font-bold'
@@ -318,10 +320,10 @@
                 : i < state.step
                     ? 'w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center text-sm'
                     : 'w-8 h-8 rounded-full bg-gray-200 dark:bg-gray-600 text-muted flex items-center justify-center text-sm';
-            html += '<div class="' + cls + '">' + (i < state.step ? '<i aria-hidden="true" class="fas fa-check text-xs"></i>' : i) + '</div>';
-            if (i < 3) html += '<div class="w-6 h-0.5 ' + (i < state.step ? 'bg-primary/40' : 'bg-gray-200 dark:bg-gray-600') + '"></div>';
+            steps.push(dom('div', {class: cls}, i < state.step ? dom('i', {'aria-hidden': 'true', class: 'fas fa-check text-xs'}) : i));
+            if (i < 3) steps.push(dom('div', {class: 'w-6 h-0.5 ' + (i < state.step ? 'bg-primary/40' : 'bg-gray-200 dark:bg-gray-600')}));
         }
-        el.innerHTML = html;
+        el.replaceChildren(CertMate.fragment(steps));
     }
 
     function renderStep1() {
@@ -407,53 +409,49 @@
     function renderStep2() {
         loadAvailability();
         var body = document.getElementById('wizardBody');
-        var html =
-            '<div class="text-center mb-6">' +
-                '<div class="w-16 h-16 bg-success-surface rounded-full flex items-center justify-center mx-auto mb-4">' +
-                    '<i aria-hidden="true" class="fas fa-server text-success-fg text-2xl"></i>' +
-                '</div>' +
-                '<h3 class="tracking-[-0.02em] text-lg font-semibold text-foreground">How names are validated</h3>' +
-                '<p class="text-sm text-muted mt-1">The CA checks that you control each name before it issues</p>' +
-            '</div>' +
-            '<div class="grid grid-cols-2 gap-2 mb-4" id="challengeChoice" role="radiogroup" aria-label="Challenge type">' +
-                challengeButton('dns-01', 'fa-globe-americas', 'DNS-01', 'A TXT record through your DNS provider. Wildcards work.') +
-                challengeButton('http-01', 'fa-globe', 'HTTP-01', 'A file on this host over port 80. No DNS credentials.') +
-            '</div>';
+        var parts = [
+            dom('div', {class: 'text-center mb-6'}, [
+                dom('div', {class: 'w-16 h-16 bg-success-surface rounded-full flex items-center justify-center mx-auto mb-4'},
+                    dom('i', {'aria-hidden': 'true', class: 'fas fa-server text-success-fg text-2xl'})),
+                dom('h3', {class: 'tracking-[-0.02em] text-lg font-semibold text-foreground'}, 'How names are validated'),
+                dom('p', {class: 'text-sm text-muted mt-1'}, 'The CA checks that you control each name before it issues')
+            ]),
+            dom('div', {class: 'grid grid-cols-2 gap-2 mb-4', id: 'challengeChoice', role: 'radiogroup', 'aria-label': 'Challenge type'}, [
+                challengeButton('dns-01', 'fa-globe-americas', 'DNS-01', 'A TXT record through your DNS provider. Wildcards work.'),
+                challengeButton('http-01', 'fa-globe', 'HTTP-01', 'A file on this host over port 80. No DNS credentials.')
+            ])
+        ];
 
         if (state.challenge === 'http-01') {
-            html +=
-                '<div id="http01Note" class="p-3 rounded-lg bg-info-surface text-sm text-label">' +
-                    'The CA fetches a file from <code class="text-xs">http://&lt;name&gt;/.well-known/acme-challenge/</code>, ' +
-                    'so each name must reach CertMate on port 80, directly or through your reverse proxy. ' +
-                    'Wildcard names need DNS-01; you can add a DNS provider later in Settings.' +
-                '</div>';
+            parts.push(dom('div', {id: 'http01Note', class: 'p-3 rounded-lg bg-info-surface text-sm text-label'}, [
+                'The CA fetches a file from ',
+                dom('code', {class: 'text-xs'}, 'http://<name>/.well-known/acme-challenge/'),
+                ', so each name must reach CertMate on port 80, directly or through your reverse proxy. ' +
+                'Wildcard names need DNS-01; you can add a DNS provider later in Settings.'
+            ]));
         } else {
-            html += '<div class="grid grid-cols-2 sm:grid-cols-3 gap-2" id="providerGrid">';
+            parts.push(dom('div', {class: 'grid grid-cols-2 sm:grid-cols-3 gap-2', id: 'providerGrid'}, Object.keys(PROVIDERS).map(function(key) {
+                var p = PROVIDERS[key];
+                var selected = state.provider === key;
+                var missing = unavailableHere(key);
+                return dom('button', {
+                    type: 'button', 'data-provider': key,
+                    title: missing ? 'Not available on this instance' : null,
+                    class: 'wiz-provider flex flex-col items-center p-3 rounded-lg border-2 transition text-sm ' +
+                        (selected ? 'border-primary bg-primary/5 text-primary' : 'border-border text-muted hover:border-gray-400') +
+                        (missing ? ' opacity-50' : '')
+                }, [
+                    dom('i', {'aria-hidden': 'true', class: 'fas ' + p.icon + ' text-lg mb-1'}),
+                    dom('span', {class: 'text-xs font-medium'}, p.label)
+                ]);
+            })));
 
-        Object.keys(PROVIDERS).forEach(function(key) {
-            var p = PROVIDERS[key];
-            var selected = state.provider === key;
-            var missing = unavailableHere(key);
-            html += '<button type="button" data-provider="' + key + '"' +
-                (missing ? ' title="Not available on this instance"' : '') +
-                ' class="wiz-provider flex flex-col items-center p-3 rounded-lg border-2 transition text-sm ' +
-                (selected ? 'border-primary bg-primary/5 text-primary' : 'border-border text-muted hover:border-gray-400') +
-                (missing ? ' opacity-50' : '') + '">' +
-                '<i aria-hidden="true" class="fas ' + escapeHtml(p.icon) + ' text-lg mb-1"></i>' +
-                '<span class="text-xs font-medium">' + escapeHtml(p.label) + '</span>' +
-            '</button>';
-        });
-        html += '</div>';
-
-        // Credential fields (shown when provider selected)
-        html += '<div id="credFields" class="' + (state.provider ? 'mt-4 space-y-3' : 'hidden') + '">';
-        if (state.provider && PROVIDERS[state.provider]) {
-            html += renderCredentialFields(state.provider);
-        }
-        html += '</div>';
+            // Credential fields (shown when provider selected)
+            parts.push(dom('div', {id: 'credFields', class: state.provider ? 'mt-4 space-y-3' : 'hidden'},
+                state.provider && PROVIDERS[state.provider] ? renderCredentialFields(state.provider) : null));
         }
 
-        body.innerHTML = html;
+        body.replaceChildren(CertMate.fragment(parts));
 
         body.querySelectorAll('[data-challenge]').forEach(function (btn) {
             btn.addEventListener('click', function () {
@@ -567,54 +565,51 @@
 
     function challengeButton(value, icon, label, detail) {
         var selected = state.challenge === value;
-        return '<button type="button" role="radio" aria-checked="' + selected + '" data-challenge="' + value + '"' +
-            ' class="flex flex-col items-start text-left p-3 rounded-lg border-2 transition ' +
-            (selected ? 'border-primary bg-primary/5' : 'border-border hover:border-gray-400') + '">' +
-            '<span class="text-sm font-medium text-foreground"><i class="fas ' + icon + ' mr-1" aria-hidden="true"></i>' + label + '</span>' +
-            '<span class="text-xs text-muted mt-1">' + detail + '</span>' +
-        '</button>';
+        return dom('button', {
+            type: 'button', role: 'radio', 'aria-checked': String(selected), 'data-challenge': value,
+            class: 'flex flex-col items-start text-left p-3 rounded-lg border-2 transition ' +
+                (selected ? 'border-primary bg-primary/5' : 'border-border hover:border-gray-400')
+        }, [
+            dom('span', {class: 'text-sm font-medium text-foreground'}, [dom('i', {class: 'fas ' + icon + ' mr-1', 'aria-hidden': 'true'}), label]),
+            dom('span', {class: 'text-xs text-muted mt-1'}, detail)
+        ]);
     }
 
     function renderCredentialFields(provider) {
         var pDef = PROVIDERS[provider];
-        if (!pDef) return '';
-        var html = '<div class="border-t border-border pt-4">' +
-            '<h4 class="text-sm font-medium text-label mb-3"><i aria-hidden="true" class="fas fa-key mr-1.5 text-yellow-500"></i>' + escapeHtml(pDef.label) + ' Credentials</h4>';
+        if (!pDef) return null;
         var guide = GUIDES[provider] || {};
         var notice = availabilityNotice(provider);
-        if (notice) {
-            html += '<div class="wiz-availability mb-3 p-2.5 rounded-lg border border-warning-line bg-warning-surface text-xs text-warning-strong">' +
-                '<i aria-hidden="true" class="fas fa-exclamation-triangle mr-1"></i>' + escapeHtml(notice) + '</div>';
-        }
+        var label = function (text) { return dom('label', {class: 'block text-xs font-medium text-muted mb-1'}, text); };
 
-        pDef.fields.forEach(function(f) {
+        var fields = pDef.fields.map(function(f) {
             var savedVal = state.credentials[f.key] || f.defaultValue || '';
             var extraClass = provider === 'route53' &&
                 (f.key === 'access_key_id' || f.key === 'secret_access_key') ? ' wiz-route53-key' : '';
             if (f.type === 'textarea') {
-                html += '<div><label class="block text-xs font-medium text-muted mb-1">' + escapeHtml(f.label) + '</label>' +
-                    '<textarea id="wiz_' + f.key + '" rows="3" class="w-full px-3 py-2 border text-foreground border-border rounded-lg bg-input text-sm focus:ring-2 focus:ring-primary focus:border-primary" placeholder="' + escapeHtml(f.placeholder || '') + '">' + escapeHtml(savedVal) + '</textarea></div>';
+                return dom('div', null, [label(f.label),
+                    dom('textarea', {id: 'wiz_' + f.key, rows: '3', class: 'w-full px-3 py-2 border text-foreground border-border rounded-lg bg-input text-sm focus:ring-2 focus:ring-primary focus:border-primary', placeholder: f.placeholder || ''}, savedVal)]);
             } else if (f.type === 'select') {
-                html += '<div><label class="block text-xs font-medium text-muted mb-1">' + escapeHtml(f.label) + '</label>' +
-                    '<select id="wiz_' + f.key + '" class="w-full px-3 py-2 border border-border rounded-lg bg-input text-foreground text-sm">' +
-                    f.options.map(function (opt) {
-                        return '<option value="' + escapeHtml(opt.value) + '"' +
-                            (savedVal === opt.value ? ' selected' : '') + '>' + escapeHtml(opt.label) + '</option>';
-                    }).join('') + '</select></div>';
-            } else {
-                html += '<div class="' + extraClass + '"><label class="block text-xs font-medium text-muted mb-1">' + escapeHtml(f.label) + '</label>' +
-                    '<input type="' + f.type + '" id="wiz_' + f.key + '" value="' + escapeHtml(savedVal) + '" placeholder="' + escapeHtml(f.placeholder || '') + '" ' +
-                    'class="w-full px-3 py-2 border text-foreground border-border rounded-lg bg-input text-sm focus:ring-2 focus:ring-primary focus:border-primary"></div>';
+                return dom('div', null, [label(f.label),
+                    dom('select', {id: 'wiz_' + f.key, class: 'w-full px-3 py-2 border border-border rounded-lg bg-input text-foreground text-sm'},
+                        f.options.map(function (opt) {
+                            return dom('option', {value: opt.value, selected: savedVal === opt.value}, opt.label);
+                        }))]);
             }
+            return dom('div', {class: extraClass}, [label(f.label),
+                dom('input', {type: f.type, id: 'wiz_' + f.key, value: savedVal, placeholder: f.placeholder || '', class: 'w-full px-3 py-2 border text-foreground border-border rounded-lg bg-input text-sm focus:ring-2 focus:ring-primary focus:border-primary'})]);
         });
-        if (guide.text || guide.docs) {
-            html += '<p class="wiz-guide text-xs text-muted mt-1"><i aria-hidden="true" class="fas fa-info-circle mr-1"></i>' +
-                (guide.text ? escapeHtml(guide.text) + ' ' : '') +
-                (guide.docs ? '<a href="' + escapeHtml(DOCS_URL + guide.docs) + '" target="_blank" rel="noopener noreferrer" class="underline">How to set it up</a>' : '') +
-                '</p>';
-        }
-        html += '</div>';
-        return html;
+        return dom('div', {class: 'border-t border-border pt-4'}, [
+            dom('h4', {class: 'text-sm font-medium text-label mb-3'}, [dom('i', {'aria-hidden': 'true', class: 'fas fa-key mr-1.5 text-yellow-500'}), pDef.label + ' Credentials']),
+            notice ? dom('div', {class: 'wiz-availability mb-3 p-2.5 rounded-lg border border-warning-line bg-warning-surface text-xs text-warning-strong'}, [
+                dom('i', {'aria-hidden': 'true', class: 'fas fa-exclamation-triangle mr-1'}), notice]) : null,
+            fields,
+            (guide.text || guide.docs) ? dom('p', {class: 'wiz-guide text-xs text-muted mt-1'}, [
+                dom('i', {'aria-hidden': 'true', class: 'fas fa-info-circle mr-1'}),
+                guide.text ? guide.text + ' ' : null,
+                guide.docs ? dom('a', {href: DOCS_URL + guide.docs, target: '_blank', rel: 'noopener noreferrer', class: 'underline'}, 'How to set it up') : null
+            ]) : null
+        ]);
     }
 
     function saveSettings() {

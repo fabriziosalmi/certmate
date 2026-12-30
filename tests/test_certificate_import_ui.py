@@ -12,6 +12,10 @@ def test_import_form_sends_files_and_source_without_issuing(node):
     script = r"""
 const fs = require('fs');
 global.window = global;
+// The pages build controls as DOM nodes (CertMate.el, keepContent): an
+// element here holds children, starting with the word it is drawn with.
+const fakeDom = require(require('path').join(process.argv[1], '..', '..', '..', 'tests', 'fake_dom.js'));
+const fakeDocument = fakeDom.createDocument();
 global.localStorage = {getItem() { return null; }};
 global.setInterval = () => 0;
 const classes = () => {
@@ -22,8 +26,11 @@ const classes = () => {
     remove(...names) { names.forEach(name => values.delete(name)); },
     contains(name) { return values.has(name); }};
 };
-const make = () => ({value: '', disabled: false, checked: false, dataset: {},
-  classList: classes(), innerHTML: 'Create', setAttribute() {}, addEventListener() {}});
+const make = () => {
+  const node = Object.assign(fakeDocument.createElement('div'), {value: '', disabled: false, checked: false});
+  node.textContent = 'Create';
+  return node;
+};
 const elements = {};
  ['createCertForm', 'importExistingCertificate', 'importAutoRenew', 'importRenewalCa', 'importRenewalExternal',
  'importAutoRenewOption', 'certificateImportFiles', 'drawerTitle', 'drawerSubtitle',
@@ -65,7 +72,8 @@ form.addEventListener = (event, fn) => { if (event === 'submit') submit = fn; };
 global.document = {addEventListener() {}, querySelectorAll(selector) {
     return selector === '[data-import-dropzone]' ? dropZones : [];
   },
-  getElementById(id) { return elements[id] || null; }};
+  getElementById(id) { return elements[id] || null; }, createElement: fakeDocument.createElement,
+  createTextNode: fakeDocument.createTextNode, createDocumentFragment: fakeDocument.createDocumentFragment};
 eval(fs.readFileSync(process.argv[1], 'utf8'));
 CertMate.globalActions = () => {};
 const messages = []; CertMate.toast = message => messages.push(message);

@@ -170,8 +170,12 @@ def _browser_fetches(domain, certificates, server):
         "var allCertificates = " + json.dumps(certificates) + ";\n"
         "var server = " + json.dumps(server) + ";\n"
         "var API_HEADERS = {};\n"
-        "var element = {className: '', innerHTML: '', setAttribute: function () {}, getAttribute: function () { return "
-        + json.dumps(domain) + "; }};\n"
+        "var fakeDom = require(" + json.dumps(str(REPO / 'tests' / 'fake_dom.js')) + ");\n"
+        "var CertMate = fakeDom.builders(fakeDom.createDocument());\n"
+        "function dom(tag, attrs, children) { return CertMate.el(tag, attrs, children); }\n"
+        "var checkContent = new WeakMap();\n"
+        "var element = {className: '', replaceChildren: function () {}, setAttribute: function () {},\n"
+        "  getAttribute: function () { return " + json.dumps(domain) + "; }};\n"
         "var document = {querySelectorAll: function () { return [element]; }};\n"
         "var deploymentCache = {get: function () { return null; }, set: function () {}};\n"
         "function updateDeploymentUI() {}\n"
@@ -185,7 +189,7 @@ def _browser_fetches(domain, certificates, server):
         "  return Promise.resolve({});\n"
         "}\n"
         + _function('deploymentChipClass') + _function('deploymentSquareClass')
-        + _function('deploymentChipInner') + _function('setDeploymentChipState')
+        + _function('deploymentChipNodes') + _function('setDeploymentChipState')
         + _function('servedHost') + _function('checkDeploymentViaBrowser')
         + _function('checkDeploymentStatus')
         + "checkDeploymentStatus(" + json.dumps(domain) + ", null, true).then(function () {\n"

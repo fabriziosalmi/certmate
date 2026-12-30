@@ -44,7 +44,9 @@ HANDLER = re.compile(r"""<[a-zA-Z][^<>]*?\s(on[a-z]+)\s*=\s*["']""", re.I)
 HANDLER_IN_A_STRING = re.compile(
     r"""[\s'"`](on(?:click|dblclick|change|input|submit|key\w+|mouse\w+|focus|blur|load|error))\s*=\s*\\?["']""")
 NAMED = re.compile(r"""data-(click|change|input)=\\?["']([^"'\\]+)""")
-BUILT = re.compile(r"""(?:CertMate|CM)\.does\(\s*'(click|change|input)'\s*,\s*'([^']+)'""")
+# The same attribute on an element a script builds: CertMate.el('button', {'data-click': 'name'}).
+NAMED_AS_A_KEY = re.compile(r"""'data-(click|change|input)':\s*'([^']+)'""")
+BUILT = re.compile(r"""(?:CertMate|CM)\.does(?:Attrs)?\(\s*'(click|change|input)'\s*,\s*'([^']+)'""")
 BUILT_BY_A_HELPER = re.compile(r"""\bact(?:Icon|IconDanger)\(\s*'([^']+)'""")
 PASSES = {'el', 'event', 'value', 'checked'}
 
@@ -58,7 +60,7 @@ def _used():
     used = {}
     for path in TEMPLATES + SCRIPTS:
         text = _read(path)
-        for _type, name in NAMED.findall(text) + BUILT.findall(text):
+        for _type, name in NAMED.findall(text) + NAMED_AS_A_KEY.findall(text) + BUILT.findall(text):
             used.setdefault(name, set()).add(path.name)
         for name in BUILT_BY_A_HELPER.findall(text):
             used.setdefault(name, set()).add(path.name)
@@ -164,7 +166,9 @@ def test_the_arguments_are_json_arrays_and_what_is_passed_is_known():
             assert isinstance(value, list), f'{path.name}: data-args is not an array: {raw}'
             arguments += 1
     for path in TEMPLATES + SCRIPTS:
-        for raw in re.findall(r"""data-pass=\\?["']([^"'\\]+)""", _read(path)):
+        text = _read(path)
+        for raw in (re.findall(r"""data-pass=\\?["']([^"'\\]+)""", text)
+                    + re.findall(r"""'data-pass':\s*'([^']+)'""", text)):
             assert {part.strip() for part in raw.split(',')} <= PASSES, f'{path.name}: data-pass="{raw}"'
             passed += 1
     assert arguments >= 40 and passed >= 8, (arguments, passed)     # CONTROL: they were found

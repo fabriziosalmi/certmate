@@ -120,4 +120,5 @@ def test_edit_mode_swaps_drawer_title():
     )
     assert 'Edit Certificate' in body
     # Leaving edit mode must restore the stashed create-mode markup.
-    assert 'title.dataset.createHtml' in body
+    assert 'createContent.set(title, CertMate.keepContent(title))' in body
+    assert 'createContent.get(title)()' in body

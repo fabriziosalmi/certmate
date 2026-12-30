@@ -30,7 +30,8 @@ scripts) and on the HTML the scripts in static/js build:
   content is an expression fails, unless that expression in that function
   is listed in EXPRESSIONS_THAT_NAME with the reason it always gives text
   (each entry must excuse exactly one control). The quotes,
-  plus signs and whitespace between string pieces are neither.
+  plus signs and whitespace between string pieces are neither. An icon a
+  script builds as a node (CertMate.el('i', ...)) carries aria-hidden too.
 * Inside one template, a heading is at most one level below the heading
   before it. A template is read in source order; across templates (a page,
   the partials it includes, the base it extends) and in what the scripts
@@ -237,24 +238,19 @@ def lost_tags(source):
     return (written, parsed) if written != parsed else None
 
 
-# Controls a script builds whose only text is an expression, each checked to
-# give text: (file) -> {the expression: why it is never empty}.
-EXPRESSIONS_THAT_NAME = {
-    'static/js/certmate.js': {
-        ('toast', 'CM.escapeHtml(link.text || link.href)'):
-            'a toast link is only built when link.href is a non-empty string, and its text falls back to that href',
-    },
-    'static/js/dashboard.js': {
-        ('_menuItem', 'label'): 'every caller passes a written label ("Force renew", "Delete certificate"...)',
-        ('settingsLink', 'label'): 'every caller passes a written label ("Settings, CA", "Settings, DNS")',
-        ('updateCAProviderInfo', 'escapeHtml(reason.slice(cut 2))'):
-            'the text after the last ": " of caNotUsableReason(), which is shown only when it is not empty and '
-            'then ends ": add it in Settings > CA" (or "them")',
-    },
-    'static/js/setup-wizard.js': {
-        ('challengeButton', 'label detail'): 'both callers pass a written label and detail ("DNS-01", "HTTP-01")',
-    },
-}
+# Controls a script builds as markup whose only text is an expression, each
+# checked to give text: (file) -> {the expression: why it is never empty}.
+# None today: the controls that were here (the toast link, the row menu items,
+# the Settings links and the CA reason link of the dashboard, the wizard's
+# challenge buttons) are built as DOM nodes with CertMate.el, which this
+# parser does not read; their icons are checked below, and their names in the
+# browser (tests/test_ui_switches_and_user_buttons_have_names.py and the other
+# test_ui_* that read accessible names).
+EXPRESSIONS_THAT_NAME = {}
+
+# An icon a script builds as a node: CertMate.el('i', {...}) and the local
+# dom/el aliases of it.
+BUILT_ICON = re.compile(r"""\b(?:dom|el|CertMate\.el|CM\.el)\(\s*'i'\s*,\s*(\{[^{}]*\}|null|[A-Za-z_]\w*)""")
 
 
 def _templates():
@@ -291,6 +287,25 @@ def test_every_icon_the_scripts_build_is_hidden_from_screen_readers():
     loud, lost = _loud_and_lost(_scripts())
     assert not lost, f'the parser lost its place, so these files were not fully checked: {lost}'
     assert not loud, f'{len(loud)} icons without aria-hidden="true" in the scripts: {loud}'
+
+
+def test_every_icon_the_scripts_build_as_a_node_is_hidden_from_screen_readers():
+    built, loud = 0, []
+    for path in _scripts():
+        source = path.read_text()
+        for match in BUILT_ICON.finditer(source):
+            built += 1
+            if "'aria-hidden': 'true'" not in match.group(1):
+                loud.append(f'{path.relative_to(ROOT)}:{source.count(chr(10), 0, match.start()) + 1}')
+    assert built >= 40, f'only {built} icons built as nodes were found: the pattern has lost its subject'
+    assert not loud, f'{len(loud)} icons built without aria-hidden: {loud}'
+
+
+def test_the_built_icon_check_finds_a_loud_icon():
+    """CONTROL: the pattern reads the attributes of a built icon."""
+    hidden = BUILT_ICON.search("dom('i', {class: 'fas fa-x', 'aria-hidden': 'true'})").group(1)
+    loud = BUILT_ICON.search("CertMate.el('i', {class: 'fas fa-x'}, [])").group(1)
+    assert "'aria-hidden': 'true'" in hidden and "'aria-hidden'" not in loud
 
 
 def test_no_template_skips_a_heading_level():

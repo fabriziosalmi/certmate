@@ -48,6 +48,7 @@ def _badges(certificates):
         'var CM = {};\n'
         + _slice(CERTMATE, r'CM\.escapeHtml = function\(str\) \{.*?\n    \};', 'CM.escapeHtml')
         + _slice(CERTMATE, r'var STATUS_TONES = \{.*?\n    \};', 'STATUS_TONES')
+        + _slice(CERTMATE, r"var STATUS_SHAPE = '[^']*'(?: \+\s*'[^']*')*;", 'STATUS_SHAPE')
         + _slice(CERTMATE, r'CM\.statusBadge = function\(.*?\n    \};', 'CM.statusBadge')
         + 'var CertMate = CM;\n'
         + _badge_block()
@@ -122,8 +123,45 @@ def test_what_the_api_sends_is_escaped():
 
 
 def test_the_row_and_the_detail_panel_draw_the_same_badge():
-    """Both renderers build DOM for a live page, so this is read from the source;
-    the badges above are measured in node."""
-    assert 'var keyBadge = rowRaw(certificateKeyBadge(cert));' in DASHBOARD
-    assert 'data-key-badge>${keyBadge}</div>' in DASHBOARD
+    """The row builds its badge as a node and the detail panel as markup, both
+    from certificateKeyBadgeParts: read from the source here, and the two
+    drawings compared in node below."""
+    assert ("dom('div', {class: 'mt-1', 'data-key-badge': true}, "
+            "CertMate.statusBadgeNode.apply(CertMate, certificateKeyBadgeParts(cert)))") in DASHBOARD
+    assert 'return CertMate.statusBadge.apply(CertMate, certificateKeyBadgeParts(cert));' in DASHBOARD
     assert "detailRow('Public key', certificateKeyBadge(cert))" in DASHBOARD
+
+
+def test_the_badge_as_a_node_is_the_badge_as_markup():
+    """CertMate.statusBadgeNode, serialized, is CertMate.statusBadge: the row and
+    the detail panel cannot drift apart. Run with the real helpers of
+    static/js/certmate.js on the small DOM of tests/fake_dom.js."""
+    node = shutil.which('node')
+    if not node:
+        pytest.skip('node is not available')
+    certificates = [
+        _key('RSA', 2048, None, 'acceptable', 'RSA 2048-bit'),
+        _key('ECDSA', 256, 'secp256r1', 'acceptable', 'elliptic curve secp256r1'),
+        _key('RSA', 1024, None, 'weak', 'RSA 1024-bit is below 2048-bit'),
+        # Markup in the label and a quote in the title stay text. (A browser
+        # leaves < and > in an attribute unescaped, as fake_dom does: not
+        # compared here.)
+        _key('ECDSA', 1, '<b>x</b>', 'weak', 'below P-256 & "deprecated"'),
+        {},
+    ]
+    script = (
+        'var fakeDom = require(' + json.dumps(str(REPO / 'tests' / 'fake_dom.js')) + ');\n'
+        'var CM = fakeDom.builders(fakeDom.createDocument());\n'
+        'var CertMate = CM;\n'
+        + _badge_block()
+        + 'console.log(JSON.stringify(' + json.dumps(certificates) + '.map(function (cert) {\n'
+        '  return [certificateKeyBadge(cert),\n'
+        '          CertMate.statusBadgeNode.apply(CertMate, certificateKeyBadgeParts(cert)).outerHTML];\n'
+        '})));\n'
+    )
+    result = subprocess.run([node, '-e', script], capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stderr
+    pairs = json.loads(result.stdout)
+    assert len(pairs) == len(certificates)
+    for markup, built in pairs:
+        assert built == markup

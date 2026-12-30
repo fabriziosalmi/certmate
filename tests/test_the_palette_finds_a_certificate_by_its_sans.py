@@ -34,7 +34,10 @@ const classes = () => {
 const listeners = {};
 const input = {value: '', clientWidth: 0, focus() {}, setAttribute() {}, removeAttribute() {},
                addEventListener(type, fn) { listeners['input:' + type] = fn; }};
-const results = {innerHTML: '', style: {}, querySelectorAll() { return []; }};
+// The results are built as DOM nodes (CertMate.el): the list is an element.
+const fakeDom = require(require('path').join(process.argv[1], '..', '..', '..', 'tests', 'fake_dom.js'));
+const fakeDocument = fakeDom.createDocument();
+const results = fakeDocument.createElement('div');
 const overlay = {addEventListener() {}};
 const cancel = {addEventListener() {}};
 const status = {textContent: ''};
@@ -43,8 +46,9 @@ const byId = {cmdPaletteInput: input, cmdPaletteResults: results, cmdPaletteOver
 global.document = {
   body: {appendChild() {}},
   activeElement: null,
-  // setAttribute: certmate.js makes the toasts' live region when it loads (P34).
-  createElement() { return {classList: classes(), set innerHTML(v) {}, addEventListener() {}, setAttribute() {}}; },
+  // certmate.js makes the toasts' live region when it loads (P34).
+  createElement: fakeDocument.createElement, createTextNode: fakeDocument.createTextNode,
+  createDocumentFragment: fakeDocument.createDocumentFragment,
   getElementById(id) { return byId[id] || null; },
   querySelectorAll() { return []; },
   addEventListener(type, fn) { listeners['doc:' + type] = fn; },

@@ -282,10 +282,15 @@ def test_the_operations_declare_their_parameters_so_a_gate_can_see_them(client):
 
 HARNESS = r"""
 const fs = require('fs'), vm = require('vm');
+const fakeDom = require('./tests/fake_dom.js');
+const document = fakeDom.createDocument();
 const els = {};
 function el(id) {
-  if (!els[id]) els[id] = { id, value: '', checked: false, textContent: '', innerHTML: '',
-    getAttribute() { return null; }, classList: { toggle() {}, add() {}, remove() {}, contains() { return false; } } };
+  if (!els[id]) {
+    els[id] = document.createElement('div');
+    Object.assign(els[id], { value: '', checked: false });
+    els[id].id = id;
+  }
   return els[id];
 }
 const payloads = JSON.parse(process.env.PAYLOADS);
@@ -293,10 +298,13 @@ const urls = [];
 const context = {
   window: {}, console, Promise,
   // The page registers the actions its controls name when it loads.
-  // The status pill is drawn by certmate.js (CertMate.statusBadge, #1511 P68),
-  // not loaded here: these tests read which rows are listed and in what order.
-  CertMate: {globalActions() {}, actions() {}, statusBadge: (tone, icon, label) => '<span>' + label + '</span>'},
-  document: { getElementById: el, addEventListener() {}, querySelectorAll() { return []; } },
+  // The rows are built with certmate.js's own DOM helpers (CertMate.el,
+  // statusBadgeNode, #1511 P68); the rest of it is not loaded here: these
+  // tests read which rows are listed and in what order.
+  CertMate: Object.assign({globalActions() {}, actions() {}}, fakeDom.builders(document)),
+  document: { getElementById: el, addEventListener() {}, querySelectorAll() { return []; },
+    createElement: document.createElement, createTextNode: document.createTextNode,
+    createDocumentFragment: document.createDocumentFragment },
   fetch(url) {
     urls.push(url);
     const body = url.includes('include_superseded=false') ? payloads.hidden : payloads.shown;

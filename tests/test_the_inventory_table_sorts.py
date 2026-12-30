@@ -83,31 +83,38 @@ def test_the_action_is_registered_for_the_click_to_reach():
 
 def test_the_header_and_the_rows_have_the_same_number_of_cells():
     columns = len(re.findall(r'<th\b', _thead()))
-    row = SCRIPT[SCRIPT.index("return '<tr class=\"hover:bg-hover\">'"):]
-    row = row[:row.index("+ '</tr>'")]
-    assert row.count('<td') == columns == 7
+    row = SCRIPT[SCRIPT.index("return dom('tr', {class: 'hover:bg-hover'}, ["):]
+    row = row[:row.index('\n            ]);')]
+    assert row.count("dom('td'") == columns == 7
 
 
 # --- the behaviour, in node ------------------------------------------------
 
 HARNESS = r"""
 const fs = require('fs'), vm = require('vm');
+const fakeDom = require('./tests/fake_dom.js');
+const document = fakeDom.createDocument();
 const els = {};
 function el(id) {
-  if (!els[id]) els[id] = { id, value: '', checked: false, textContent: '', innerHTML: '', className: '',
-    attrs: {}, getAttribute(n) { return this.attrs[n] || null; }, setAttribute(n, v) { this.attrs[n] = v; },
-    classList: { toggle() {}, add() {}, remove() {}, contains() { return false; } } };
+  if (!els[id]) {
+    els[id] = document.createElement('div');
+    Object.assign(els[id], { value: '', checked: false });
+    els[id].id = id;
+  }
   return els[id];
 }
 const payload = JSON.parse(process.env.PAYLOAD);
 const steps = JSON.parse(process.env.STEPS);
 const context = {
   window: {}, console, Promise,
-  // The status pill is drawn by certmate.js (CertMate.statusBadge, #1511 P68),
-  // not loaded here: these tests read which rows are listed and in what order.
-  CertMate: {globalActions() {}, actions() {}, statusBadge: (tone, icon, label) => '<span>' + label + '</span>'},
+  // The rows are built with certmate.js's own DOM helpers (CertMate.el,
+  // statusBadgeNode, #1511 P68); the rest of it is not loaded here: these
+  // tests read which rows are listed and in what order.
+  CertMate: Object.assign({globalActions() {}, actions() {}}, fakeDom.builders(document)),
   document: {
     getElementById: el, addEventListener() {},
+    createElement: document.createElement, createTextNode: document.createTextNode,
+    createDocumentFragment: document.createDocumentFragment,
     querySelectorAll(sel) {
       const prefix = (sel.match(/\^="([^"]+)"/) || [])[1] || '';
       return Object.values(els).filter(e => prefix && e.id.startsWith(prefix));
@@ -285,5 +292,8 @@ def test_an_endpoint_name_cannot_break_out_of_the_tooltip(node):
                                              {'host': 'x" onmouseover="alert(1)', 'port': 1}])]
     cell = _endpoints_cell(_run(node, [], records)['body'], 'hostile')
 
-    assert 'onmouseover="' not in cell
+    # The name is text, so its quote reaches the markup only inside the title,
+    # escaped: no tag of the cell gained an attribute of its own.
+    tags = re.findall(r'<[^>]*>', cell)
+    assert not [tag for tag in tags if 'onmouseover="' in tag]
     assert '&quot;' in cell

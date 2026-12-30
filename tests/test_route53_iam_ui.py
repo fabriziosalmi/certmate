@@ -14,18 +14,21 @@ def test_route53_account_modal_switches_authentication_fields(node):
     script = r"""
 const fs = require('fs');
 global.window = global;
-global.CertMate = {globalActions() {}, actions() {}, escapeHtml: s => String(s),
-    formatTime: () => '12:00', lockScroll() {}, unlockScroll() {}};
+// The fields are built as DOM nodes (CertMate.el): they go into an element.
+const fakeDom = require(require('path').join(process.argv[1], '..', '..', '..', 'tests', 'fake_dom.js'));
+const fakeDocument = fakeDom.createDocument();
+global.CertMate = Object.assign({globalActions() {}, actions() {}, escapeHtml: s => String(s),
+    formatTime: () => '12:00', lockScroll() {}, unlockScroll() {}}, fakeDom.builders(fakeDocument));
 global.setTimeout = () => 0;
 const mode = {value: 'access_keys', addEventListener(event, callback) { this.onchange = callback; }};
 const field = () => ({required: true, parentElement: {classList: {
     toggle(name, enabled) { this.hidden = enabled; }
 }}});
 const key = field(), secret = field();
-const fields = {innerHTML: '', querySelector(selector) {
+const fields = Object.assign(fakeDocument.createElement('div'), {querySelector(selector) {
     return {'[name="auth_mode"]': mode, '[name="access_key_id"]': key,
             '[name="secret_access_key"]': secret}[selector] || null;
-}};
+}});
 // A fresh modal starts hidden; showAddAccountModal checks that to lock scroll
 // once. classList tracks the 'hidden' class so contains/add/remove agree.
 const modal = {dataset: {}, classList: {_hidden: true,

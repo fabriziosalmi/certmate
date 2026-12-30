@@ -138,10 +138,16 @@ def _certificates_thead():
 
 
 def _row_templates():
-    """The two `<tr>` templates `displayCertificates` builds, by name."""
+    """The two rows `displayCertificates` builds as DOM nodes (`missingRow`
+    and `certificateRow`), as source: each from its `dom('tr'` to the end of
+    its function."""
     body = DASHBOARD_JS[DASHBOARD_JS.index('function displayCertificates'):
-                        DASHBOARD_JS.index('function certDetailSkeletonHtml')]
-    rows = re.findall(r'rowHtml`(<tr\b.*?</tr>)`', body, re.S)
+                        DASHBOARD_JS.index('function certDetailSkeletonNode')]
+    rows = []
+    for name in ('missingRow', 'certificateRow'):
+        source = body[body.index(f'function {name}('):]
+        source = source[:source.index('\n        }\n')]
+        rows.append(source[source.index("dom('tr'"):])
     assert len(rows) == 2, f'expected the missing-cert row and the normal row, got {len(rows)}'
     return rows
 
@@ -188,9 +194,9 @@ def test_the_header_and_the_rows_have_the_same_number_of_cells():
     renders without error and reads as data under the wrong heading."""
     columns = len(re.findall(r'<th\b', _certificates_thead()))
     for row in _row_templates():
-        assert len(re.findall(r'<td\b', row)) == columns, (
-            f'the header has {columns} columns and this row has '
-            f'{len(re.findall(r"<td\\b", row))}:\n{row[:200]}'
+        cells = row.count("dom('td'")
+        assert cells == columns, (
+            f'the header has {columns} columns and this row has {cells}:\n{row[:200]}'
         )
 
 
@@ -220,4 +226,5 @@ def test_the_row_renders_the_ca_the_api_returns():
     anything else would render an empty column against a populated API."""
     for row_source in _row_templates():
         assert 'caCell' in row_source
+    assert 'caName(cert.ca_provider)' in DASHBOARD_JS
     assert 'caDisplayName(cert.ca_provider)' in DASHBOARD_JS
