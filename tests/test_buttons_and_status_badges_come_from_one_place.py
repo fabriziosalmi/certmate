@@ -58,6 +58,10 @@ def _template_buttons(path):
 # first `>` (string concatenation in between is allowed), and the class in it.
 TAG = re.compile(r'<(?:button|a)\b(?P<tag>[^>]{0,600}?)>', re.S)
 CLASS = re.compile(r'class="([^"]*)"')
+# A button built as a node (CertMate.el and the local dom/el aliases of it),
+# its attributes an object literal, and the class string in it.
+BUILT = re.compile(r"""\b(?:dom|el|CertMate\.el|CM\.el)\(\s*'(?:button|a)'\s*,\s*\{(?P<attrs>[^{}]{0,800})\}""", re.S)
+BUILT_CLASS = re.compile(r"""\bclass:\s*'([^']*)'""")
 # A button built with document.createElement and given its classes in script.
 CREATED = re.compile(r"(\w+)\s*=\s*document\.createElement\('(?:button|a)'\)")
 # The class strings a script keeps for its buttons (certmate.js BTN_PRIMARY...).
@@ -71,6 +75,10 @@ def _script_buttons(path):
         for classes in CLASS.findall(m.group('tag')):
             if _self_painted(classes):
                 found.append((text.count('\n', 0, m.start()) + 1, classes))
+    for m in BUILT.finditer(text):
+        for classes in BUILT_CLASS.findall(m.group('attrs')):
+            if _self_painted(classes):
+                found.append((text.count('\n', 0, m.start()) + 1, classes))
     for m in CONSTANT.finditer(text):
         if _self_painted(m.group(2)):
             found.append((text.count('\n', 0, m.start()) + 1, m.group(2).strip()))
@@ -82,7 +90,7 @@ def _script_buttons(path):
 
 
 def test_the_scan_finds_a_self_painted_button(tmp_path):
-    """CONTROL: the two shapes the scan reads, in a template and in a script."""
+    """CONTROL: the shapes the scan reads, in a template and in a script."""
     parser = _Buttons()
     parser.feed('<div><button class="px-4 py-2 bg-yellow-700 text-white rounded-md">Save</button>'
                 '<a class="btn btn-primary">Go</a><span class="bg-primary text-white">3</span></div>')
@@ -90,9 +98,11 @@ def test_the_scan_finds_a_self_painted_button(tmp_path):
     assert _self_painted('btn-cta px-4') and not _self_painted('btn btn-primary btn-sm')
     sample = tmp_path / 'sample.js'
     sample.write_text("x = '<button type=\"button\"' + f() + 'class=\"bg-blue-600 text-white\">A</button>';\n"
-                      "var b = document.createElement('button');\nb.className = 'bg-green-600 text-white';\n",
+                      "var b = document.createElement('button');\nb.className = 'bg-green-600 text-white';\n"
+                      "var c = dom('button', {type: 'button', class: 'px-2 bg-red-600 text-white'}, 'C');\n"
+                      "var d = CertMate.el('a', {href: '#', class: 'btn btn-primary'}, 'D');\n",
                       encoding='utf-8')
-    assert len(_script_buttons(sample)) == 2
+    assert len(_script_buttons(sample)) == 3
 
 
 def test_no_app_button_paints_its_own_fill():
@@ -119,18 +129,22 @@ def test_amber_is_only_the_risky_button_variant():
 
 
 def _helper_users(path):
-    return len(re.findall(r'CertMate\.statusBadge\(', (REPO / 'static' / 'js' / path).read_text(encoding='utf-8')))
+    # The helper as markup (statusBadge) or as a node (statusBadgeNode).
+    source = (REPO / 'static' / 'js' / path).read_text(encoding='utf-8')
+    return len(re.findall(r'CertMate\.statusBadge(?:Node)?\(', source))
 
 
 def test_the_three_status_lists_draw_their_badge_with_one_helper():
     certmate = (REPO / 'static' / 'js' / 'certmate.js').read_text(encoding='utf-8')
     assert 'CM.statusBadge = function' in certmate
+    assert 'CM.statusBadgeNode = function' in certmate
     assert _helper_users('dashboard.js') >= 1
     assert _helper_users('client-certs.js') >= 1
     assert _helper_users('inventory.js') >= 1
     # The client status was a square chip, the shape of the usage tag beside it.
     client = (REPO / 'static' / 'js' / 'client-certs.js').read_text(encoding='utf-8')
     assert 'rounded text-xs font-medium">Active' not in client
+    assert "rounded text-xs font-medium'}, 'Active'" not in client
 
 
 # A Cancel or Close beside a 36 px primary was its old 28 to 32 px self, with

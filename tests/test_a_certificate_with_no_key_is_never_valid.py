@@ -96,6 +96,7 @@ def _banner(certificates, role='operator'):
     assert escape, 'CertMate.escapeHtml not found in certmate.js'
     script = (
         "var banner = {innerHTML: 'stale', classes: {hidden: true},\n"
+        "    replaceChildren: function () { banner.innerHTML = ''; },\n"
         "    classList: {add: function (c) { banner.classes[c] = true; },\n"
         "                remove: function (c) { delete banner.classes[c]; }}};\n"
         "var document = {getElementById: function (id) { return id === 'keylessBanner' ? banner : null; }};\n"

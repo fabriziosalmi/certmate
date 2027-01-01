@@ -5,7 +5,8 @@
 (function() {
     'use strict';
 
-    var escapeHtml = CertMate.escapeHtml;
+    // Markup built as DOM nodes (CertMate.el): no value is parsed as HTML.
+    function dom(tag, attrs, children) { return CertMate.el(tag, attrs, children); }
     var currentCertId = null;
     // What had focus when the details dialog opened: focus goes back there
     // when it closes (P14).
@@ -209,22 +210,29 @@
             return;
         }
 
-        tbody.innerHTML = visible.map(function(cert) {
+        tbody.replaceChildren(CertMate.fragment(visible.map(function(cert) {
             var expiresDate = new Date(cert.expires_at);
             var createdDate = new Date(cert.created_at);
             var isExpiringSoon = expiresDate - new Date() < 30 * 24 * 60 * 60 * 1000;
             // Match the server table's coloured left border: revoked = red,
             // expiring-soon = amber, otherwise green (see .health-* in input.css).
             var healthClass = cert.revoked ? 'health-expired' : (isExpiringSoon ? 'health-warning' : 'health-valid');
-            var safeCN = escapeHtml(cert.common_name);
-            var safeEmail = escapeHtml(cert.email || '-');
-            var safeUsage = escapeHtml(cert.cert_usage);
-            var safeId = escapeHtml(cert.identifier);
+            var cn = cert.common_name == null ? '' : String(cert.common_name);
+            var id = cert.identifier == null ? '' : String(cert.identifier);
             // The status is the one status pill; the usage beside it stays a
-            // square tag (#1511, P68): they had the same shape.
-            var statusPill = cert.revoked
-                ? CertMate.statusBadge('danger', 'fa-ban', 'Revoked')
-                : CertMate.statusBadge('success', 'fa-check-circle', 'Active');
+            // square tag (#1511, P68): they had the same shape. It is shown
+            // twice (under the name below md, in its column above).
+            var statusPill = function () {
+                return cert.revoked
+                    ? CertMate.statusBadgeNode('danger', 'fa-ban', 'Revoked')
+                    : CertMate.statusBadgeNode('success', 'fa-check-circle', 'Active');
+            };
+            var actionButton = function (action, hover, title, icon) {
+                return dom('button', {
+                    type: 'button', 'data-cc-action': action, 'data-id': id,
+                    class: 'p-1.5 text-muted ' + hover + ' rounded hover:bg-hover', title: title, 'aria-label': title + ' ' + cn
+                }, dom('i', {class: 'fas ' + icon, 'aria-hidden': 'true'}));
+            };
 
             // A native row, so a screen reader walks the list as a table (P13):
             // the name is the button that opens the detail dialog, and a click
@@ -235,25 +243,25 @@
             // under the name: Status and Actions were past the right edge of
             // a phone, in a scroll box that shows no scrollbar (P10). Renew
             // and Revoke are in the detail dialog the name opens.
-            return '<tr data-cc-id="' + safeId + '" class="' + healthClass + ' cursor-pointer hover:bg-blue-50/40 dark:hover:bg-blue-900/10 transition-colors">' +
-                '<td class="px-4 md:px-6 py-4 text-sm font-medium text-foreground cm-mono">' +
-                    '<button type="button" data-cc-action="view" data-id="' + safeId + '" class="text-left break-all md:break-normal hover:underline" aria-label="View details for ' + safeCN + '">' + safeCN + '</button>' +
-                    '<div class="md:hidden mt-2 font-sans">' + statusPill + '</div>' +
-                '</td>' +
-                '<td class="px-6 py-4 text-sm text-muted hidden md:table-cell">' + safeEmail + '</td>' +
-                '<td class="px-6 py-4 text-sm hidden lg:table-cell"><span class="px-2 py-1 bg-info-surface text-info-strong rounded text-xs font-medium whitespace-nowrap">' + safeUsage + '</span></td>' +
-                '<td class="px-6 py-4 text-sm text-muted hidden lg:table-cell whitespace-nowrap">' + CertMate.formatDate(createdDate) + '</td>' +
-                '<td class="px-4 md:px-6 py-4 text-sm whitespace-nowrap ' + (isExpiringSoon ? 'text-warning-fg font-semibold' : 'text-muted') + '">' + CertMate.formatDate(expiresDate) + '</td>' +
-                '<td class="px-6 py-4 text-sm hidden md:table-cell">' + statusPill + '</td>' +
-                '<td class="px-6 py-4 text-sm text-right hidden md:table-cell">' +
-                    '<div class="flex items-center justify-end gap-1">' +
-                        '<button type="button" data-cc-action="details" data-id="' + safeId + '" class="p-1.5 text-muted hover:text-blue-600 dark:hover:text-blue-400 rounded hover:bg-hover" title="Details" aria-label="Details ' + safeCN + '"><i class="fas fa-eye" aria-hidden="true"></i></button>' +
-                        (!cert.revoked ? '<button type="button" data-cc-action="revoke" data-id="' + safeId + '" class="p-1.5 text-muted hover:text-red-600 dark:hover:text-red-400 rounded hover:bg-hover" title="Revoke" aria-label="Revoke ' + safeCN + '"><i class="fas fa-ban" aria-hidden="true"></i></button>' : '') +
-                        '<button type="button" data-cc-action="renew" data-id="' + safeId + '" class="p-1.5 text-muted hover:text-green-600 dark:hover:text-green-400 rounded hover:bg-hover" title="Renew" aria-label="Renew ' + safeCN + '"><i class="fas fa-sync-alt" aria-hidden="true"></i></button>' +
-                    '</div>' +
-                '</td>' +
-            '</tr>';
-        }).join('');
+            return dom('tr', {'data-cc-id': id, class: healthClass + ' cursor-pointer hover:bg-blue-50/40 dark:hover:bg-blue-900/10 transition-colors'}, [
+                dom('td', {class: 'px-4 md:px-6 py-4 text-sm font-medium text-foreground cm-mono'}, [
+                    dom('button', {type: 'button', 'data-cc-action': 'view', 'data-id': id, class: 'text-left break-all md:break-normal hover:underline', 'aria-label': 'View details for ' + cn}, cn),
+                    dom('div', {class: 'md:hidden mt-2 font-sans'}, statusPill())
+                ]),
+                dom('td', {class: 'px-6 py-4 text-sm text-muted hidden md:table-cell'}, cert.email || '-'),
+                dom('td', {class: 'px-6 py-4 text-sm hidden lg:table-cell'},
+                    dom('span', {class: 'px-2 py-1 bg-info-surface text-info-strong rounded text-xs font-medium whitespace-nowrap'}, cert.cert_usage)),
+                dom('td', {class: 'px-6 py-4 text-sm text-muted hidden lg:table-cell whitespace-nowrap'}, CertMate.formatDate(createdDate)),
+                dom('td', {class: 'px-4 md:px-6 py-4 text-sm whitespace-nowrap ' + (isExpiringSoon ? 'text-warning-fg font-semibold' : 'text-muted')}, CertMate.formatDate(expiresDate)),
+                dom('td', {class: 'px-6 py-4 text-sm hidden md:table-cell'}, statusPill()),
+                dom('td', {class: 'px-6 py-4 text-sm text-right hidden md:table-cell'},
+                    dom('div', {class: 'flex items-center justify-end gap-1'}, [
+                        actionButton('details', 'hover:text-blue-600 dark:hover:text-blue-400', 'Details', 'fa-eye'),
+                        !cert.revoked ? actionButton('revoke', 'hover:text-red-600 dark:hover:text-red-400', 'Revoke', 'fa-ban') : null,
+                        actionButton('renew', 'hover:text-green-600 dark:hover:text-green-400', 'Renew', 'fa-sync-alt')
+                    ]))
+            ]);
+        })));
 
         tbody.querySelectorAll('button[data-cc-action]').forEach(function(btn) {
             btn.addEventListener('click', function(e) {
@@ -385,7 +393,7 @@
         // string that hid what went wrong.
         var form = e.target;
         var submitBtn = e.submitter || form.querySelector('button[type="submit"]');
-        var submitBtnHtml = submitBtn ? submitBtn.innerHTML : null;
+        var restoreSubmit = submitBtn ? CertMate.keepContent(submitBtn) : null;
         if (submitBtn) {
             submitBtn.disabled = true;
             submitBtn.innerHTML = '<i aria-hidden="true" class="fas fa-spinner fa-spin mr-2"></i>Creating...';
@@ -412,7 +420,7 @@
         }).finally(function() {
             if (submitBtn) {
                 submitBtn.disabled = false;
-                if (submitBtnHtml !== null) submitBtn.innerHTML = submitBtnHtml;
+                if (restoreSubmit) restoreSubmit();
             }
         });
     }
@@ -470,10 +478,10 @@
             var headers = rows[0];
             var dataRows = rows.slice(1).filter(function(r) { return r[0]; });
 
-            document.getElementById('headerRow').innerHTML = headers.map(function(h) { return '<th class="px-3 py-2 text-left">' + escapeHtml(h) + '</th>'; }).join('');
-            document.getElementById('previewBody').innerHTML = dataRows.map(function(row) {
-                return '<tr class="border-t">' + row.map(function(c) { return '<td class="px-3 py-2 text-label">' + escapeHtml(c) + '</td>'; }).join('') + '</tr>';
-            }).join('');
+            document.getElementById('headerRow').replaceChildren(CertMate.fragment(headers.map(function(h) { return dom('th', {class: 'px-3 py-2 text-left'}, h); })));
+            document.getElementById('previewBody').replaceChildren(CertMate.fragment(dataRows.map(function(row) {
+                return dom('tr', {class: 'border-t'}, row.map(function(c) { return dom('td', {class: 'px-3 py-2 text-label'}, c); }));
+            })));
             document.getElementById('rowCount').textContent = dataRows.length;
             document.getElementById('csvPreview').classList.remove('hidden');
             document.getElementById('submitBatchBtn').classList.remove('hidden');
@@ -551,14 +559,17 @@
 
     function serialRow(serial) {
         var hex = serialHex(serial);
-        if (!hex) return '';
-        return '<div class="flex items-start justify-between gap-4 py-2.5">' +
-            '<dt class="text-sm text-muted flex-shrink-0" title="Hexadecimal, as openssl and the CRL print it">Serial</dt>' +
-            '<dd class="flex items-start gap-1 min-w-0 text-right">' +
-                '<span id="ccSerial" class="text-xs font-mono font-medium text-foreground break-all">' + escapeHtml(hex) + '</span>' +
-                '<button type="button"' + CertMate.does('click', 'ccCopySerial') + 'class="flex-shrink-0 -my-1 inline-flex items-center justify-center min-w-6 min-h-6 rounded text-muted hover:text-foreground hover:bg-hover" ' +
-                    'aria-label="Copy serial number" title="Copy serial number"><i class="fas fa-copy text-xs" aria-hidden="true"></i></button>' +
-            '</dd></div>';
+        if (!hex) return null;
+        return dom('div', {class: 'flex items-start justify-between gap-4 py-2.5'}, [
+            dom('dt', {class: 'text-sm text-muted flex-shrink-0', title: 'Hexadecimal, as openssl and the CRL print it'}, 'Serial'),
+            dom('dd', {class: 'flex items-start gap-1 min-w-0 text-right'}, [
+                dom('span', {id: 'ccSerial', class: 'text-xs font-mono font-medium text-foreground break-all'}, hex),
+                dom('button', Object.assign({type: 'button'}, CertMate.doesAttrs('click', 'ccCopySerial'), {
+                    class: 'flex-shrink-0 -my-1 inline-flex items-center justify-center min-w-6 min-h-6 rounded text-muted hover:text-foreground hover:bg-hover',
+                    'aria-label': 'Copy serial number', title: 'Copy serial number'
+                }), dom('i', {class: 'fas fa-copy text-xs', 'aria-hidden': 'true'}))
+            ])
+        ]);
     }
 
     function ccShowCertDetails(id) {
@@ -576,30 +587,31 @@
         var statusLabel = cert.revoked ? 'Revoked' : expired ? 'Expired' : expiringSoon ? 'Expiring soon' : 'Active';
 
         function row(label, val, mono) {
-            if (val === undefined || val === null || val === '') return '';
-            return '<div class="flex items-start justify-between gap-4 py-2.5">' +
-                '<dt class="text-sm text-muted flex-shrink-0">' + label + '</dt>' +
-                '<dd class="text-sm font-medium text-right text-foreground min-w-0 ' + (mono ? 'font-mono text-xs break-all' : 'break-words') + '">' + escapeHtml(String(val)) + '</dd></div>';
+            if (val === undefined || val === null || val === '') return null;
+            return dom('div', {class: 'flex items-start justify-between gap-4 py-2.5'}, [
+                dom('dt', {class: 'text-sm text-muted flex-shrink-0'}, label),
+                dom('dd', {class: 'text-sm font-medium text-right text-foreground min-w-0 ' + (mono ? 'font-mono text-xs break-all' : 'break-words')}, String(val))
+            ]);
         }
 
-        document.getElementById('modalContent').innerHTML =
-            // Status banner — status + expiry date integrated (mirrors the server modal)
-            '<div class="flex items-center gap-3 p-4 rounded-lg ' + bannerBg + ' mb-4">' +
-                '<i aria-hidden="true" class="fas ' + bannerIcon + ' text-2xl ' + bannerFg + ' flex-shrink-0"></i>' +
-                '<div class="min-w-0">' +
-                    '<div class="text-lg font-semibold ' + bannerFg + '">' + statusLabel + '</div>' +
-                    '<div class="text-sm ' + bannerFg + ' opacity-80">' + (expired ? 'Expired ' : 'Expires ') + CertMate.formatDate(expiresDate) + '</div>' +
-                '</div>' +
-            '</div>' +
-            '<dl class="divide-y divide-border">' +
-                row('Common Name', cert.common_name) +
-                row('Email', cert.email || 'N/A') +
-                row('Organization', cert.organization) +
-                row('Usage', cert.cert_usage) +
-                serialRow(cert.serial_number) +
-                row('Created', CertMate.formatDateTime(cert.created_at)) +
-                row('Identifier', cert.identifier, true) +
-            '</dl>';
+        document.getElementById('modalContent').replaceChildren(
+            // Status banner: status + expiry date integrated (mirrors the server modal)
+            dom('div', {class: 'flex items-center gap-3 p-4 rounded-lg ' + bannerBg + ' mb-4'}, [
+                dom('i', {'aria-hidden': 'true', class: 'fas ' + bannerIcon + ' text-2xl ' + bannerFg + ' flex-shrink-0'}),
+                dom('div', {class: 'min-w-0'}, [
+                    dom('div', {class: 'text-lg font-semibold ' + bannerFg}, statusLabel),
+                    dom('div', {class: 'text-sm ' + bannerFg + ' opacity-80'}, (expired ? 'Expired ' : 'Expires ') + CertMate.formatDate(expiresDate))
+                ])
+            ]),
+            dom('dl', {class: 'divide-y divide-border'}, [
+                row('Common Name', cert.common_name),
+                row('Email', cert.email || 'N/A'),
+                row('Organization', cert.organization),
+                row('Usage', cert.cert_usage),
+                serialRow(cert.serial_number),
+                row('Created', CertMate.formatDateTime(cert.created_at)),
+                row('Identifier', cert.identifier, true)
+            ]));
 
         var titleEl = document.getElementById('certModalTitle');
         if (titleEl) titleEl.textContent = cert.common_name || 'Certificate Details';
@@ -749,7 +761,7 @@
             if ([25, 50, 100].indexOf(size) === -1) return;
             ccPageSize = size;
             ccPage = 1;
-            try { localStorage.setItem('client-certificate-page-size', String(size)); } catch (e) {}
+            try { localStorage.setItem('client-certificate-page-size', String(size)); } catch (e) { /* browser storage unavailable: the size holds for this visit only */ }
             ccRenderCertificates();
         },
         ccChangePage: function (delta) {

@@ -14,8 +14,12 @@ def test_ca_and_account_selection(node):
     script = r"""
 const fs = require('fs');
 global.window = global;
+// The CA's description is built as DOM nodes (CertMate.el).
+const fakeDom = require(require('path').join(process.argv[1], '..', '..', '..', 'tests', 'fake_dom.js'));
+const fakeDocument = fakeDom.createDocument();
 global.document = { addEventListener() {}, querySelectorAll() { return []; },
-    getElementById(id) { return elements[id] || null; } };
+    getElementById(id) { return elements[id] || null; }, createElement: fakeDocument.createElement,
+    createTextNode: fakeDocument.createTextNode, createDocumentFragment: fakeDocument.createDocumentFragment };
 global.setInterval = () => 0;
 const select = () => ({value: '', options: [], replaceChildren() { this.options = []; this.value = ''; },
     add(option) { this.options.push(option); }, querySelector() { return null; }});
@@ -26,7 +30,7 @@ const elements = {
     ca_provider_select: select(), ca_account_id: select(),
     createCertForm: {addEventListener() {}},
     'ca-account-container': {classList: hidden},
-    'ca-provider-info': {classList: hidden},
+    'ca-provider-info': fakeDocument.createElement('div'),
     challenge_type_select: {value: '', querySelector() { return prevalidated; }},
     'dns-provider-container': {style: {display: ''}}
 };

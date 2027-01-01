@@ -25,7 +25,10 @@ global.clearTimeout = id => callbacks.delete(id);
 global.setInterval = () => 0;
 let savedSize;
 global.localStorage = {getItem() { return null; }, setItem(key, value) { savedSize = value; }};
-const list = {innerHTML: '', children: [1], querySelectorAll() { return []; }, querySelector() { return null; }};
+// The rows are DOM nodes (CertMate.el): the list is an element that holds them.
+const fakeDom = require(require('path').join(process.argv[1], '..', '..', '..', 'tests', 'fake_dom.js'));
+const fakeDocument = fakeDom.createDocument();
+const list = fakeDocument.createElement('tbody');
 const elements = {
   createCertForm: {addEventListener() {}}, certificatesList: list,
   certificatePageSummary: {textContent: ''},
@@ -34,7 +37,8 @@ const elements = {
 const head = {style: {}, classList: {remove() {}}};
 global.document = {addEventListener() {}, getElementById(id) { return elements[id] || null; },
   querySelector(selector) { return selector === '#certificatesTable thead' ? head : null; },
-  querySelectorAll() { return []; }};
+  querySelectorAll() { return []; }, createElement: fakeDocument.createElement,
+  createTextNode: fakeDocument.createTextNode, createDocumentFragment: fakeDocument.createDocumentFragment};
 eval(fs.readFileSync(process.argv[1], 'utf8'));
 const actions = {};
 CertMate.actions = values => Object.assign(actions, values);
@@ -138,11 +142,15 @@ def test_client_certificate_navigation_filters_without_refetching(node):
 const fs = require('fs');
 global.window = global;
 global.localStorage = {getItem() { return null; }, setItem() {}};
-const body = {innerHTML: '', querySelectorAll() { return []; }};
+// The rows are DOM nodes (CertMate.el): the list is an element that holds them.
+const fakeDom = require(require('path').join(process.argv[1], '..', '..', '..', 'tests', 'fake_dom.js'));
+const fakeDocument = fakeDom.createDocument();
+const body = fakeDocument.createElement('tbody');
 const elements = {certTableBody: body, clientCertificatePageSummary: {},
   clientCertificatePreviousPage: {}, clientCertificateNextPage: {}};
 global.document = {addEventListener() {}, querySelectorAll() { return []; },
-  getElementById(id) { return elements[id] || null; }};
+  getElementById(id) { return elements[id] || null; }, createElement: fakeDocument.createElement,
+  createTextNode: fakeDocument.createTextNode, createDocumentFragment: fakeDocument.createDocumentFragment};
 eval(fs.readFileSync(process.argv[1], 'utf8'));
 const actions = {}; CertMate.actions = values => Object.assign(actions, values);
 CertMate.globalActions = () => {};

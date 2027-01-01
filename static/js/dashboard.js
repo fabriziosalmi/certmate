@@ -14,6 +14,21 @@
     };
 
     var escapeHtml = CertMate.escapeHtml;
+    // Markup built as DOM nodes (CertMate.el): no value is parsed as HTML.
+    function dom(tag, attrs, children) { return CertMate.el(tag, attrs, children); }
+    // The markup of built nodes, for a template that is still a string.
+    function htmlOf(nodes) {
+        var box = document.createElement('div');
+        box.append(nodes);
+        return box.innerHTML;
+    }
+    // What a control said before a mode changed it, by control, to give back
+    // when the mode ends (CertMate.keepContent): the drawer's create title and
+    // button while it edits, the import label while it imports, a check
+    // button while its check runs.
+    var createContent = new WeakMap();
+    var importContent = new WeakMap();
+    var checkContent = new WeakMap();
     var browserDeploymentReportQueue = {};
     var browserDeploymentReportTimer = null;
 
@@ -447,7 +462,7 @@
         if ([25, 50, 100].indexOf(size) === -1) return;
         certificatePageSize = size;
         certificatePage = 1;
-        try { localStorage.setItem('certificate-page-size', String(size)); } catch (e) {}
+        try { localStorage.setItem('certificate-page-size', String(size)); } catch (e) { /* browser storage unavailable: the size holds for this visit only */ }
         filterCertificates();
     }
 
@@ -561,12 +576,13 @@
     // ---- Tags (#1043) ------------------------------------------------------
     // A tag is 1-32 characters from a small charset the server enforces, so the
     // chip text is escaped anyway but never needs quoting in an attribute.
-    function tagChipsHtml(tags) {
+    function tagChipNodes(tags) {
         return tags.map(function (tag) {
-            var t = escapeHtml(tag);
-            return '<button type="button" data-tag-chip="' + t + '" title="Show only certificates tagged ' + t + '" ' +
-                'class="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-medium bg-surface-2 text-muted ring-1 ring-inset ring-border hover:text-foreground">#' + t + '</button>';
-        }).join('');
+            return dom('button', {
+                type: 'button', 'data-tag-chip': tag, title: 'Show only certificates tagged ' + tag,
+                class: 'inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-medium bg-surface-2 text-muted ring-1 ring-inset ring-border hover:text-foreground'
+            }, '#' + tag);
+        });
     }
 
     // The row above the table that lists every tag in use. Hidden when nothing
@@ -585,15 +601,15 @@
         if (!tags.length) {
             bar.classList.add('hidden');
             bar.classList.remove('flex');
-            bar.innerHTML = '';
+            bar.replaceChildren();
             return;
         }
-        bar.innerHTML = '<span class="text-xs font-medium text-muted mr-1">Tags</span>' + tags.map(function (tag) {
-            var t = escapeHtml(tag);
-            return '<button type="button" data-tag-filter="' + t + '" aria-pressed="' + (tag === currentTagFilter ? 'true' : 'false') + '" ' +
-                'class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium text-muted ring-1 ring-inset ring-border hover:text-foreground aria-pressed:bg-primary/15 aria-pressed:text-foreground aria-pressed:ring-primary/40">' +
-                '#' + t + ' <span class="text-[10px] tabular-nums opacity-70">' + seen[tag] + '</span></button>';
-        }).join('');
+        bar.replaceChildren(dom('span', {class: 'text-xs font-medium text-muted mr-1'}, 'Tags'), CertMate.fragment(tags.map(function (tag) {
+            return dom('button', {
+                type: 'button', 'data-tag-filter': tag, 'aria-pressed': tag === currentTagFilter ? 'true' : 'false',
+                class: 'inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium text-muted ring-1 ring-inset ring-border hover:text-foreground aria-pressed:bg-primary/15 aria-pressed:text-foreground aria-pressed:ring-primary/40'
+            }, ['#' + tag + ' ', dom('span', {class: 'text-[10px] tabular-nums opacity-70'}, seen[tag])]);
+        })));
         bar.classList.remove('hidden');
         bar.classList.add('flex');
         bar.querySelectorAll('[data-tag-filter]').forEach(function (btn) {
@@ -754,7 +770,7 @@
         };
     }
 
-    // Shared chip presentation so the initial render (deploymentBadgeHtml) and
+    // Shared chip presentation so the initial render (deploymentBadgeNode) and
     // the post-probe update (updateDeploymentUI) always produce identical
     // markup — otherwise the cell flips from icon chip to stale text after a
     // deployment check.
@@ -771,10 +787,12 @@
     // are not the same width, and the chip changing width moved the chip beside
     // it every time a probe finished.
     // `withText`: the detail variant, which carries "Server: Deployed" in words.
-    function deploymentChipInner(display, withText) {
-        return '<i class="fas ' + display.roleIcon + '" aria-hidden="true"></i>' +
-            '<i class="fas fa-fw ' + display.statusIcon + ' text-[0.65rem]" aria-hidden="true"></i>' +
-            (withText ? '<span>' + escapeHtml(display.text) + '</span>' : '');
+    function deploymentChipNodes(display, withText) {
+        return [
+            dom('i', {class: 'fas ' + display.roleIcon, 'aria-hidden': 'true'}),
+            dom('i', {class: 'fas fa-fw ' + display.statusIcon + ' text-[0.65rem]', 'aria-hidden': 'true'}),
+            withText ? dom('span', null, display.text) : null
+        ];
     }
 
     // A chip in a state that is not a probe result (being checked, or the check
@@ -792,12 +810,12 @@
             text: (browser ? 'Browser' : 'Server') + ': ' + word
         };
         statusElement.className = detail ? deploymentSquareClass(display) : deploymentChipClass(display);
-        statusElement.innerHTML = deploymentChipInner(display, detail);
+        statusElement.replaceChildren.apply(statusElement, deploymentChipNodes(display, detail).filter(Boolean));
         statusElement.title = label;
         statusElement.setAttribute('aria-label', label);
     }
 
-    function deploymentBadgeHtml(role, result, safeDomain, domainId, square) {
+    function deploymentBadgeNode(role, result, domain, square) {
         var display = deploymentStatusDisplay(role, result);
         var title = display.text;
         if (result && result.method) {
@@ -826,37 +844,55 @@
         // domain (desktop cell, mobile meta, detail panel), so an id would be
         // duplicated (invalid HTML). The data-deployment-* attributes identify
         // it for updates; the deployed-count reads deploymentCache directly.
-        return '<span data-deployment-domain="' + safeDomain + '" data-deployment-role="' + role + '" role="img"' +
-            (square ? ' data-deployment-variant="square"' : '') +
-            ' title="' + escapeHtml(title) + '" aria-label="' + escapeHtml(title) + '"' +
-            ' class="' + (square ? deploymentSquareClass(display) : deploymentChipClass(display)) + '">' +
-            deploymentChipInner(display, square) +
-            '</span>';
+        return dom('span', {
+            'data-deployment-domain': domain,
+            'data-deployment-role': role,
+            role: 'img',
+            'data-deployment-variant': square ? 'square' : null,
+            title: title,
+            'aria-label': title,
+            class: square ? deploymentSquareClass(display) : deploymentChipClass(display)
+        }, deploymentChipNodes(display, square));
     }
 
-    // Build deployment status badges HTML — two compact icon chips (server,
+    // Build deployment status badges: two compact icon chips (server,
     // browser) on a single horizontal row.
-    function deploymentBadgesHtml(cert, square) {
-        var safeDomain = escapeHtml(cert.domain);
-        var domainId = safeDomain.replace(/\./g, '-');
+    function deploymentBadgesNode(cert, square) {
         var cachedStatus = deploymentCache.get(cert.domain) || {};
         var browserStatus = cachedStatus.browser || null;
-        var inner = deploymentBadgeHtml('backend', cachedStatus, safeDomain, domainId, square) +
-            deploymentBadgeHtml('browser', browserStatus, safeDomain, domainId, square);
+        var badges = [deploymentBadgeNode('backend', cachedStatus, cert.domain, square),
+            deploymentBadgeNode('browser', browserStatus, cert.domain, square)];
         // Square variant returns the bare badges so they sit in the modal's
         // quick-action row; the default wraps them in their own chip row.
-        return square ? inner : '<div class="flex items-center gap-1.5">' + inner + '</div>';
+        return square ? CertMate.fragment(badges) : dom('div', {class: 'flex items-center gap-1.5'}, badges);
+    }
+    // The same, as markup, for the detail panel's template.
+    function deploymentBadgesHtml(cert, square) {
+        return htmlOf(deploymentBadgesNode(cert, square));
     }
 
     function providerDisplayName(provider) {
         var safeProvider = escapeHtml(provider || '');
         return safeProvider ? safeProvider.charAt(0).toUpperCase() + safeProvider.slice(1) : '';
     }
+    // The same name as text, for a node built with dom().
+    function providerName(provider) {
+        var name = String(provider || '');
+        return name ? name.charAt(0).toUpperCase() + name.slice(1) : '';
+    }
 
     // Provider label with its brand logo (or monogram) inline, shared by the
     // table Provider column and the detail modal. `label` must already be
     // escaped (providerDisplayName output). Returns '' when there's no label;
     // falls back to the bare label when no icon exists for the provider.
+    // The same cell as a node; `label` is text here (providerName output).
+    function providerCellNode(provider, label, wrapClass) {
+        if (!label) return null;
+        var icon = CertMate.providerIconNode
+            ? CertMate.providerIconNode(provider, label, { sizeCls: 'h-4 w-4', textCls: 'text-[8px]' })
+            : null;
+        return dom('span', {class: 'inline-flex items-center gap-1.5 ' + (wrapClass || '')}, [icon, dom('span', null, label)]);
+    }
     function providerCellHtml(provider, label, wrapClass) {
         if (!label) return '';
         var icon = window.providerIconHtml
@@ -895,14 +931,22 @@
     function caDisplayName(ca) {
         return ca ? escapeHtml(CA_NAMES[ca] || ca) : '';
     }
+    // The same name as text, for a node built with dom().
+    function caName(ca) {
+        return ca ? String(CA_NAMES[ca] || ca) : '';
+    }
 
     // An em-dash, not "Let's Encrypt". Certificates issued before CertMate
     // recorded the CA in metadata have no answer here, and defaulting to the
     // common one would be a guess presented as a fact to exactly the operator
     // this column exists for.
+    var CA_NOT_RECORDED_TITLE = 'Not recorded \u2014 this certificate was ' +
+        'issued before CertMate stored the CA, or by an older version';
     var CA_NOT_RECORDED =
-        '<span class="text-muted" title="Not recorded \u2014 this certificate was ' +
-        'issued before CertMate stored the CA, or by an older version">\u2014</span>';
+        '<span class="text-muted" title="' + CA_NOT_RECORDED_TITLE + '">\u2014</span>';
+    function caNotRecordedNode() {
+        return dom('span', {class: 'text-muted', title: CA_NOT_RECORDED_TITLE}, '\u2014');
+    }
 
     // An external certificate (#1159): imported with no CA, never renewed
     // here. Its owner replaces it by upload.
@@ -1118,15 +1162,20 @@
     // not carry it, and an ECDSA curve by its NIST name where it has one.
     var KEY_CURVE_NAMES = {secp256r1: 'P-256', prime256v1: 'P-256', secp384r1: 'P-384', secp521r1: 'P-521'};
     var KEY_SIZE_SAID = {RSA: true, DSA: true};
-    function certificateKeyBadge(cert) {
+    // The badge's tone, icon, label and title: CertMate.statusBadge takes
+    // them for the detail panel's markup, CertMate.statusBadgeNode for a row.
+    function certificateKeyBadgeParts(cert) {
         var algorithm = cert.key_algorithm;
         var label = (!algorithm || algorithm === 'Unknown') ? 'Unknown'
             : cert.key_curve ? algorithm + ' ' + (KEY_CURVE_NAMES[cert.key_curve] || cert.key_curve)
             : (KEY_SIZE_SAID[algorithm] && cert.key_size) ? algorithm + ' ' + cert.key_size
             : algorithm;
         return cert.key_classification === 'weak'
-            ? CertMate.statusBadge('warning', 'fa-triangle-exclamation', label, cert.key_detail)
-            : CertMate.statusBadge('neutral', 'fa-key', label, 'Public key');
+            ? ['warning', 'fa-triangle-exclamation', label, cert.key_detail]
+            : ['neutral', 'fa-key', label, 'Public key'];
+    }
+    function certificateKeyBadge(cert) {
+        return CertMate.statusBadge.apply(CertMate, certificateKeyBadgeParts(cert));
     }
 
     function displayCertificates(certificates) {
@@ -1170,10 +1219,11 @@
                     '<h3 class="tracking-[-0.02em] text-lg font-medium text-foreground mb-2">Welcome to CertMate</h3>' +
                     '<p class="text-muted">Follow these steps to get started:</p>' +
                     '</div>' +
-                    '<ol id="welcomeSteps" class="space-y-3 mb-6 text-sm">' + welcomeStepsHtml() + '</ol>' +
+                    '<ol id="welcomeSteps" class="space-y-3 mb-6 text-sm"></ol>' +
                     '<div class="text-center"><button type="button" data-click="openCreateCertForm" class="btn btn-primary"><i aria-hidden="true" class="fas fa-plus mr-2"></i>Create Certificate</button></div>' +
                     '</div></div>' +
                     '</td></tr>';
+                refreshWelcomeSteps();
             }
             renderPendingRows();
             return;
@@ -1181,19 +1231,17 @@
 
         thead.style.display = '';
 
-        var rowHtml = CertMate.html;
-        var rowRaw = CertMate.raw;
-
-        // Action button shorthand. cert.domain flows in raw \u2014 the helper
-        // escapes it for both the data-domain attribute and the onclick
-        // arg, so we no longer pre-compute a `safeDomain`.
-        // The aria-label is `${title} ${domain}` so screen readers
-        // announce both the action and which row it targets \u2014 without
-        // it, the actions column reads as "Renew, Force renew, Download,
-        // API, Auto-renew, Delete" with no domain context, repeated for
-        // every row in the table (B1 fix).
+        // Action button shorthand. The aria-label is `${title} ${domain}` so
+        // screen readers announce both the action and which row it targets:
+        // without it, the actions column reads as "Renew, Force renew,
+        // Download, API, Auto-renew, Delete" with no domain context,
+        // repeated for every row in the table (B1 fix).
         function actionBtn(action, domain, hoverColor, title, icon) {
-            return rowRaw(rowHtml`<button type="button" data-action="${action}" data-domain="${domain}" class="inline-flex items-center justify-center p-2 text-gray-500 dark:text-gray-300 hover:text-${rowRaw(hoverColor)}-600 dark:hover:text-${rowRaw(hoverColor)}-400 rounded hover:bg-hover" title="${title}" aria-label="${title} ${domain}"><i class="fas ${rowRaw(icon)}" aria-hidden="true"></i></button>`);
+            return dom('button', {
+                type: 'button', 'data-action': action, 'data-domain': domain,
+                class: 'inline-flex items-center justify-center p-2 text-gray-500 dark:text-gray-300 hover:text-' + hoverColor + '-600 dark:hover:text-' + hoverColor + '-400 rounded hover:bg-hover',
+                title: title, 'aria-label': title + ' ' + domain
+            }, dom('i', {class: 'fas ' + icon, 'aria-hidden': 'true'}));
         }
 
         // The name in the first cell is the row's button: a screen reader
@@ -1202,49 +1250,63 @@
         // anywhere else on the row still opens the certificate, for the
         // mouse: that is the row's data-click, and a control in it wins.
         function nameButton(title) {
-            return rowRaw(rowHtml`<button type="button" data-click="openCertRow" data-pass="el" class="block max-w-full text-left text-sm font-medium text-foreground break-words md:truncate cm-mono hover:underline" title="${title}" aria-label="View details for ${title}">${title}</button>`);
+            return dom('button', {
+                type: 'button', 'data-click': 'openCertRow', 'data-pass': 'el',
+                class: 'block max-w-full text-left text-sm font-medium text-foreground break-words md:truncate cm-mono hover:underline',
+                title: title, 'aria-label': 'View details for ' + title
+            }, title);
         }
 
-        container.innerHTML = visibleCertificates.map(function (cert, i) {
-            // providerDisplayName(...) already calls escapeHtml internally —
-            // when interpolating into the rowHtml template we wrap it with
-            // rowRaw() to opt out of re-escaping. cert.domain and
-            // cert.domain_alias flow in unescaped; the helper escapes them.
-            var providerLabel = providerDisplayName(cert.dns_provider);
-            var external = cert.external === true;
-            var caLabel = external ? EXTERNAL_LABEL : caDisplayName(cert.ca_provider);
-            if (caLabel && cert.imported_at && !external) caLabel = 'Renewal: ' + caLabel;
-            var caCell = caLabel ? '<span>' + caLabel + '</span>' : CA_NOT_RECORDED;
-            var domainAlias = cert.domain_alias || '';
-            // An IP certificate is read by its address (#1130); the name the
-            // API and the files go by, ip-<dashed>, sits under it.
-            var title = cert.ip_address || cert.domain;
-            var ipHint = cert.ip_address
-                ? rowRaw(rowHtml`<div class="mt-1 flex items-center text-xs text-muted min-w-0"><span class="inline-flex items-center px-2 py-0.5 mr-1.5 rounded-full text-xs font-medium bg-blue-500/10 text-info-fg ring-1 ring-inset ring-blue-500/20 shrink-0">IP</span><span class="truncate cm-mono" title="${cert.domain}">${cert.domain}</span></div>`)
-                : false;
+        // An IP certificate is read by its address (#1130); the name the
+        // API and the files go by, ip-<dashed>, sits under it.
+        function ipHint(cert) {
+            return cert.ip_address
+                ? dom('div', {class: 'mt-1 flex items-center text-xs text-muted min-w-0'}, [
+                    dom('span', {class: 'inline-flex items-center px-2 py-0.5 mr-1.5 rounded-full text-xs font-medium bg-blue-500/10 text-info-fg ring-1 ring-inset ring-blue-500/20 shrink-0'}, 'IP'),
+                    dom('span', {class: 'truncate cm-mono', title: cert.domain}, cert.domain)
+                ])
+                : null;
+        }
 
-            if (!cert.exists) {
-                return rowHtml`<tr data-row-domain="${cert.domain}" class="hover:bg-gray-50 dark:hover:bg-gray-700/50 cursor-pointer" data-click="openCertRow" data-pass="el">
-                    <td class="px-6 py-4 md:max-w-0">${nameButton(title)}${ipHint}</td>
-                    <td class="px-4 py-4 whitespace-nowrap">${rowRaw(CertMate.statusBadge('danger', 'fa-times-circle', 'Not Found'))}</td>
-                    <td class="px-4 py-4 whitespace-nowrap hidden md:table-cell text-sm text-muted">\u2014</td>
-                    <td class="px-4 py-4 whitespace-nowrap hidden lg:table-cell text-sm text-muted">${providerLabel ? rowRaw(providerCellHtml(cert.dns_provider, providerLabel)) : '\u2014'}</td>
-                    <td class="px-4 py-4 whitespace-nowrap hidden lg:table-cell text-sm text-muted">${rowRaw(caCell)}</td>
-                    <td class="px-4 py-4 whitespace-nowrap hidden lg:table-cell">\u2014</td>
-                    <td class="px-4 py-4 whitespace-nowrap text-right">
-                        <div class="flex items-center justify-end gap-1">
-                            ${roleAtLeast('admin') ? actionBtn('delete', cert.domain, 'red', 'Remove from list', 'fa-trash-alt') : false}
-                        </div>
-                    </td>
-                </tr>`;
-            }
+        // The CA the row names: External, the CA (after "Renewal: " for an
+        // imported certificate), or nothing when it was not recorded.
+        function caLabel(cert) {
+            if (cert.external === true) return dom('span', {title: EXTERNAL_TITLE}, 'External');
+            var name = caName(cert.ca_provider);
+            return name && cert.imported_at ? 'Renewal: ' + name : name;
+        }
+
+        function providerCellOrDash(cert) {
+            return providerName(cert.dns_provider) ? providerCellNode(cert.dns_provider, providerName(cert.dns_provider)) : '\u2014';
+        }
+
+        function missingRow(cert) {
+            var title = cert.ip_address || cert.domain;
+            var caCell = caLabel(cert) ? dom('span', null, caLabel(cert)) : caNotRecordedNode();
+            return dom('tr', {'data-row-domain': cert.domain, class: 'hover:bg-gray-50 dark:hover:bg-gray-700/50 cursor-pointer', 'data-click': 'openCertRow', 'data-pass': 'el'}, [
+                dom('td', {class: 'px-6 py-4 md:max-w-0'}, [nameButton(title), ipHint(cert)]),
+                dom('td', {class: 'px-4 py-4 whitespace-nowrap'}, CertMate.statusBadgeNode('danger', 'fa-times-circle', 'Not Found')),
+                dom('td', {class: 'px-4 py-4 whitespace-nowrap hidden md:table-cell text-sm text-muted'}, '\u2014'),
+                dom('td', {class: 'px-4 py-4 whitespace-nowrap hidden lg:table-cell text-sm text-muted'}, providerCellOrDash(cert)),
+                dom('td', {class: 'px-4 py-4 whitespace-nowrap hidden lg:table-cell text-sm text-muted'}, caCell),
+                dom('td', {class: 'px-4 py-4 whitespace-nowrap hidden lg:table-cell'}, '\u2014'),
+                dom('td', {class: 'px-4 py-4 whitespace-nowrap text-right'},
+                    dom('div', {class: 'flex items-center justify-end gap-1'},
+                        roleAtLeast('admin') ? actionBtn('delete', cert.domain, 'red', 'Remove from list', 'fa-trash-alt') : null))
+            ]);
+        }
+
+        function certificateRow(cert, i) {
+            var external = cert.external === true;
+            var caCell = caLabel(cert) ? dom('span', null, caLabel(cert)) : caNotRecordedNode();
+            var domainAlias = cert.domain_alias || '';
+            var title = cert.ip_address || cert.domain;
 
             var daysKnown = cert.days_until_expiry !== null && cert.days_until_expiry !== undefined;
-            var keyBadge = rowRaw(certificateKeyBadge(cert));
             var isExpired = hasExpired(cert);
             var isExpiringSoon = !isExpired && isExpiring(cert);
             var isOverdueRow = isExpiringSoon && isOverdue(cert);
-            // The tone and icon of the row's status badge (CertMate.statusBadge).
+            // The tone and icon of the row's status badge (CertMate.statusBadgeNode).
             var statusTone, statusIcon, statusText, healthClass;
             var keylessRow = lostItsKey(cert);
             if (keylessRow) {
@@ -1288,19 +1350,19 @@
             // Role-aware controls: hide buttons the user would just 403 on.
             // Server still enforces; this is UX-only.
             //
-            // deploymentBadgeHtml + autoRenewButtonHtml return pre-built HTML
-            // strings whose inputs are already escaped, so we wrap with raw().
-            //
             // Domain alias indicator (#122): when cert.domain_alias is set,
             // render a small "Alias: …" hint under the domain name so users
             // can spot rows that go through the CNAME-delegation flow.
             var rowTags = Array.isArray(cert.tags) ? cert.tags : [];
             var tagHint = rowTags.length
-                ? rowRaw('<div class="mt-1 flex flex-wrap gap-1">' + tagChipsHtml(rowTags) + '</div>')
-                : false;
+                ? dom('div', {class: 'mt-1 flex flex-wrap gap-1'}, tagChipNodes(rowTags))
+                : null;
             var aliasHint = domainAlias
-                ? rowRaw(rowHtml`<div class="mt-1 flex items-center text-xs text-info-fg min-w-0"><i class="fas fa-link mr-1 text-blue-500 shrink-0" aria-hidden="true"></i><span class="truncate" title="${domainAlias}">DNS-01 Alias: ${domainAlias}</span></div>`)
-                : false;
+                ? dom('div', {class: 'mt-1 flex items-center text-xs text-info-fg min-w-0'}, [
+                    dom('i', {class: 'fas fa-link mr-1 text-blue-500 shrink-0', 'aria-hidden': 'true'}),
+                    dom('span', {class: 'truncate', title: domainAlias}, 'DNS-01 Alias: ' + domainAlias)
+                ])
+                : null;
             // A renewal that failed is said on the certificate's own row, which
             // keeps its expiry and its CA (P38): the cause under the name, the
             // whole error and the hint on hover, a chip beside the status.
@@ -1310,17 +1372,27 @@
             // the screen.
             var renewalFailed = lastRenewalFailure(cert);
             var renewalFailedHint = renewalFailed
-                ? rowRaw(rowHtml`<div class="mt-1 flex items-start text-xs text-danger-fg min-w-0" data-renewal-failed><i class="fas fa-circle-exclamation mr-1 mt-0.5 shrink-0" aria-hidden="true"></i><span class="min-w-0 [overflow-wrap:anywhere] md:truncate" title="${(renewalFailed.error || '') + (renewalFailed.hint ? '\n\n' + renewalFailed.hint : '')}">Renewal failed: ${failureCause(renewalFailed.error)}</span></div>`)
-                : false;
+                ? dom('div', {class: 'mt-1 flex items-start text-xs text-danger-fg min-w-0', 'data-renewal-failed': true}, [
+                    dom('i', {class: 'fas fa-circle-exclamation mr-1 mt-0.5 shrink-0', 'aria-hidden': 'true'}),
+                    dom('span', {
+                        class: 'min-w-0 [overflow-wrap:anywhere] md:truncate',
+                        title: (renewalFailed.error || '') + (renewalFailed.hint ? '\n\n' + renewalFailed.hint : '')
+                    }, 'Renewal failed: ' + failureCause(renewalFailed.error))
+                ])
+                : null;
             // The how is in the detail panel; the row says only that staging is there.
             var stagingHint = renewalFailed &&
                     stagingWouldHelp(cert.ca_provider, cert.staging, renewalFailed.ca_failure)
-                ? rowRaw('<div class="mt-1 text-xs text-label" data-staging-hint>' + STAGING_HINT_SHORT +
-                    (roleAtLeast('operator') ? ': its details say how' : ': its details say more') + '</div>')
-                : false;
+                ? dom('div', {class: 'mt-1 text-xs text-label', 'data-staging-hint': true}, STAGING_HINT_SHORT +
+                    (roleAtLeast('operator') ? ': its details say how' : ': its details say more'))
+                : null;
             var renewalFailedChip = renewalFailed
-                ? rowRaw('<div class="mt-1"><span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-red-500/10 text-danger-fg ring-1 ring-inset ring-red-500/20"><i class="fas fa-circle-exclamation mr-1" aria-hidden="true"></i>Renewal failed</span></div>')
-                : false;
+                ? dom('div', {class: 'mt-1'},
+                    dom('span', {class: 'inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-red-500/10 text-danger-fg ring-1 ring-inset ring-red-500/20'}, [
+                        dom('i', {class: 'fas fa-circle-exclamation mr-1', 'aria-hidden': 'true'}),
+                        'Renewal failed'
+                    ]))
+                : null;
             // R-5 mobile card layout: surface the three desktop-only columns
             // (Expires / Provider / Deployment) as stacked rows inside the
             // Domain cell when below md (768 px). The table semantics are
@@ -1331,19 +1403,32 @@
             // the meta block, reading as a card on phones without breaking
             // the table on bigger screens.
             var mobileExpiryLine = (daysKnown && cert.expiry_date)
-                ? rowRaw(rowHtml`<div class="md:hidden flex items-center text-xs"><i class="fas fa-clock mr-1.5 w-3 shrink-0 text-muted" aria-hidden="true"></i><span><span class="font-semibold ${rowRaw(daysClass)}">${daysText}</span><span class="text-muted"> · ${expiryStr}</span></span></div>`)
-                : false;
-            var mobileProviderLine = providerLabel
-                ? rowRaw(rowHtml`<div class="flex items-center text-xs text-muted">${rowRaw(providerCellHtml(cert.dns_provider, providerLabel))}</div>`)
-                : false;
+                ? dom('div', {class: 'md:hidden flex items-center text-xs'}, [
+                    dom('i', {class: 'fas fa-clock mr-1.5 w-3 shrink-0 text-muted', 'aria-hidden': 'true'}),
+                    dom('span', null, [
+                        dom('span', {class: 'font-semibold ' + daysClass}, daysText),
+                        dom('span', {class: 'text-muted'}, ' · ' + expiryStr)
+                    ])
+                ])
+                : null;
+            var mobileProviderLine = providerName(cert.dns_provider)
+                ? dom('div', {class: 'flex items-center text-xs text-muted'}, providerCellNode(cert.dns_provider, providerName(cert.dns_provider)))
+                : null;
             // Only when known: the meta block is a summary, and a row of
             // em-dashes on a phone is noise. The detail panel is where an
             // unanswered field still gets said out loud.
-            var mobileCaLine = caLabel
-                ? rowRaw(rowHtml`<div class="flex items-center text-xs text-muted"><i class="fas fa-shield-alt mr-1.5 w-3 shrink-0" aria-hidden="true"></i><span>${rowRaw(caLabel)}</span></div>`)
-                : false;
-            var mobileDeploymentLine = rowRaw(rowHtml`<div class="flex items-start text-xs text-muted"><i class="fas fa-rocket mr-1.5 mt-0.5 w-3 shrink-0" aria-hidden="true"></i><div class="flex-1 min-w-0">${rowRaw(deploymentBadgesHtml(cert))}</div></div>`);
-            var mobileMeta = rowRaw(rowHtml`<div class="lg:hidden mt-2 pt-2 border-t border-gray-100 dark:border-gray-700/50 space-y-1">${mobileExpiryLine}${mobileProviderLine}${mobileCaLine}${mobileDeploymentLine}</div>`);
+            var mobileCaLine = caLabel(cert)
+                ? dom('div', {class: 'flex items-center text-xs text-muted'}, [
+                    dom('i', {class: 'fas fa-shield-alt mr-1.5 w-3 shrink-0', 'aria-hidden': 'true'}),
+                    dom('span', null, caLabel(cert))
+                ])
+                : null;
+            var mobileDeploymentLine = dom('div', {class: 'flex items-start text-xs text-muted'}, [
+                dom('i', {class: 'fas fa-rocket mr-1.5 mt-0.5 w-3 shrink-0', 'aria-hidden': 'true'}),
+                dom('div', {class: 'flex-1 min-w-0'}, deploymentBadgesNode(cert))
+            ]);
+            var mobileMeta = dom('div', {class: 'lg:hidden mt-2 pt-2 border-t border-gray-100 dark:border-gray-700/50 space-y-1'},
+                [mobileExpiryLine, mobileProviderLine, mobileCaLine, mobileDeploymentLine]);
             var lockColor = (isExpired || isOverdueRow) ? 'text-red-400' : (isExpiringSoon || keylessRow) ? 'text-yellow-400' : 'text-green-500';
             // An expired cert is no longer trusted; a closed padlock (the
             // "secure connection" glyph) is a visual paradox there. Show an
@@ -1351,36 +1436,62 @@
             // A certificate with no key gets a key glyph, not a padlock: it
             // secures nothing until it is reissued.
             var lockIcon = keylessRow ? 'fa-key' : isExpired ? 'fa-lock-open' : 'fa-lock';
-            return rowHtml`<tr data-row-domain="${cert.domain}" class="${rowRaw(healthClass)} row-enter hover:bg-blue-50/40 dark:hover:bg-blue-900/10 transition-colors duration-150 cursor-pointer" style="animation-delay:${rowRaw(String(Math.min(i, 10) * 30))}ms" data-click="openCertRow" data-pass="el">
-                <td class="px-6 py-4 md:max-w-0">
-                    <div class="flex items-center min-w-0">
-                        <i class="fas ${rowRaw(lockIcon)} ${rowRaw(lockColor)} mr-2 text-sm shrink-0" aria-hidden="true"></i>
-                        <div class="min-w-0">
-                            ${nameButton(title)}
-                            <div class="mt-1" data-key-badge>${keyBadge}</div>
-                            ${ipHint}
-                            ${aliasHint}
-                            ${renewalFailedHint}
-                            ${stagingHint}
-                            ${tagHint}
-                            ${mobileMeta}
-                        </div>
-                    </div>
-                </td>
-                <td class="px-4 py-4 whitespace-nowrap">${rowRaw(CertMate.statusBadge(statusTone, statusIcon, statusText, statusTitle))}${renewalFailedChip}</td>
-                <td class="px-4 py-4 whitespace-nowrap hidden md:table-cell"><div class="text-sm font-semibold ${rowRaw(daysClass)}">${daysText}</div><div class="text-xs text-muted mt-0.5">${external ? 'Replace by ' + expiryStr : expiryStr}</div></td>
-                <td class="px-4 py-4 whitespace-nowrap hidden lg:table-cell text-sm text-muted">${providerLabel ? rowRaw(providerCellHtml(cert.dns_provider, providerLabel)) : '—'}</td>
-                <td class="px-4 py-4 whitespace-nowrap hidden lg:table-cell text-sm text-muted">${rowRaw(caCell)}</td>
-                <td class="px-4 py-4 whitespace-nowrap hidden lg:table-cell">${rowRaw(deploymentBadgesHtml(cert))}</td>
-                <td class="px-4 py-4 whitespace-nowrap text-right hidden md:table-cell">
-                    <div class="flex items-center justify-end gap-1">
-                        ${roleAtLeast('operator') ? (external ? actionBtn('replace', cert.domain, 'green', 'Replace certificate', 'fa-file-arrow-up') : actionBtn('renew', cert.domain, 'green', 'Renew', 'fa-sync-alt')) : false}
-                        ${actionBtn('download', cert.domain, 'blue', 'Download', 'fa-download')}
-                        ${rowRaw('<button type="button" data-more-domain="' + escapeHtml(cert.domain) + '" data-autorenew="' + (cert.auto_renew !== false ? 'true' : 'false') + '" data-external="' + (external ? '1' : '0') + '" data-op="' + (roleAtLeast('operator') ? '1' : '0') + '" data-admin="' + (roleAtLeast('admin') ? '1' : '0') + '" class="inline-flex items-center justify-center min-w-8 min-h-8 p-2 text-gray-500 dark:text-gray-300 hover:text-gray-700 dark:hover:text-gray-100 rounded hover:bg-hover" title="More actions" aria-label="More actions for ' + escapeHtml(cert.domain) + '" aria-haspopup="menu" aria-expanded="false"><i class="fas fa-ellipsis-vertical" aria-hidden="true"></i></button>')}
-                    </div>
-                </td>
-            </tr>`;
-        }).join('');
+            var isOperator = roleAtLeast('operator');
+            return dom('tr', {
+                'data-row-domain': cert.domain,
+                class: healthClass + ' row-enter hover:bg-blue-50/40 dark:hover:bg-blue-900/10 transition-colors duration-150 cursor-pointer',
+                style: 'animation-delay:' + (Math.min(i, 10) * 30) + 'ms',
+                'data-click': 'openCertRow', 'data-pass': 'el'
+            }, [
+                dom('td', {class: 'px-6 py-4 md:max-w-0'},
+                    dom('div', {class: 'flex items-center min-w-0'}, [
+                        dom('i', {class: 'fas ' + lockIcon + ' ' + lockColor + ' mr-2 text-sm shrink-0', 'aria-hidden': 'true'}),
+                        dom('div', {class: 'min-w-0'}, [
+                            nameButton(title),
+                            dom('div', {class: 'mt-1', 'data-key-badge': true}, CertMate.statusBadgeNode.apply(CertMate, certificateKeyBadgeParts(cert))),
+                            ipHint(cert),
+                            aliasHint,
+                            renewalFailedHint,
+                            stagingHint,
+                            tagHint,
+                            mobileMeta
+                        ])
+                    ])),
+                dom('td', {class: 'px-4 py-4 whitespace-nowrap'}, [
+                    CertMate.statusBadgeNode(statusTone, statusIcon, statusText, statusTitle),
+                    renewalFailedChip
+                ]),
+                dom('td', {class: 'px-4 py-4 whitespace-nowrap hidden md:table-cell'}, [
+                    dom('div', {class: 'text-sm font-semibold ' + daysClass}, daysText),
+                    dom('div', {class: 'text-xs text-muted mt-0.5'}, external ? 'Replace by ' + expiryStr : expiryStr)
+                ]),
+                dom('td', {class: 'px-4 py-4 whitespace-nowrap hidden lg:table-cell text-sm text-muted'}, providerCellOrDash(cert)),
+                dom('td', {class: 'px-4 py-4 whitespace-nowrap hidden lg:table-cell text-sm text-muted'}, caCell),
+                dom('td', {class: 'px-4 py-4 whitespace-nowrap hidden lg:table-cell'}, deploymentBadgesNode(cert)),
+                dom('td', {class: 'px-4 py-4 whitespace-nowrap text-right hidden md:table-cell'},
+                    dom('div', {class: 'flex items-center justify-end gap-1'}, [
+                        isOperator ? (external ? actionBtn('replace', cert.domain, 'green', 'Replace certificate', 'fa-file-arrow-up') : actionBtn('renew', cert.domain, 'green', 'Renew', 'fa-sync-alt')) : null,
+                        actionBtn('download', cert.domain, 'blue', 'Download', 'fa-download'),
+                        dom('button', {
+                            type: 'button',
+                            'data-more-domain': cert.domain,
+                            'data-autorenew': cert.auto_renew !== false ? 'true' : 'false',
+                            'data-external': external ? '1' : '0',
+                            'data-op': isOperator ? '1' : '0',
+                            'data-admin': roleAtLeast('admin') ? '1' : '0',
+                            class: 'inline-flex items-center justify-center min-w-8 min-h-8 p-2 text-gray-500 dark:text-gray-300 hover:text-gray-700 dark:hover:text-gray-100 rounded hover:bg-hover',
+                            title: 'More actions',
+                            'aria-label': 'More actions for ' + cert.domain,
+                            'aria-haspopup': 'menu',
+                            'aria-expanded': 'false'
+                        }, dom('i', {class: 'fas fa-ellipsis-vertical', 'aria-hidden': 'true'}))
+                    ]))
+            ]);
+        }
+
+        container.replaceChildren(CertMate.fragment(visibleCertificates.map(function (cert, i) {
+            return cert.exists ? certificateRow(cert, i) : missingRow(cert);
+        })));
 
         // A tag on a row filters the list; it must not also open the detail panel.
         container.querySelectorAll('[data-tag-chip]').forEach(function (chip) {
@@ -1461,9 +1572,11 @@
         items[next].focus();
     }
     function _menuItem(icon, label, danger) {
-        return '<button type="button" role="menuitem" class="w-full flex items-center gap-2 px-3 py-2 text-left ' +
-            (danger ? 'text-danger-fg hover:bg-red-50 dark:hover:bg-red-900/20' : 'text-foreground hover:bg-hover') +
-            '"><i class="fas ' + icon + ' w-4 ' + (danger ? '' : 'text-muted') + '" aria-hidden="true"></i>' + label + '</button>';
+        return dom('button', {
+            type: 'button', role: 'menuitem',
+            class: 'w-full flex items-center gap-2 px-3 py-2 text-left ' +
+                (danger ? 'text-danger-fg hover:bg-red-50 dark:hover:bg-red-900/20' : 'text-foreground hover:bg-hover')
+        }, [dom('i', {class: 'fas ' + icon + ' w-4 ' + (danger ? '' : 'text-muted'), 'aria-hidden': 'true'}), label]);
     }
     function openRowMenu(btn) {
         closeRowMenu();
@@ -1475,17 +1588,17 @@
         // switch to turn, and its replacement is in their place.
         var external = btn.getAttribute('data-external') === '1';
         var actions = [];
-        if (isOp && external) actions.push({ html: _menuItem('fa-file-arrow-up', 'Replace certificate'), fn: function () { openCertDetail(domain); openReplaceCertificate(domain); } });
-        if (isOp && !external) actions.push({ html: _menuItem('fa-bolt', 'Force renew'), fn: function () { renewCertificate(domain, true); } });
-        actions.push({ html: _menuItem('fa-code', 'Copy API command'), fn: function () { copyCurlCommand(domain); } });
-        if (isOp && !external) actions.push({ html: _menuItem(autoOn ? 'fa-toggle-on' : 'fa-toggle-off', autoOn ? 'Disable auto-renew' : 'Enable auto-renew'), fn: function () { toggleAutoRenew(domain, autoOn); } });
-        if (isAdmin) actions.push({ html: '<div class="my-1 border-t border-border"></div>' + _menuItem('fa-trash-can', 'Delete certificate', true), fn: function () { deleteCertificate(domain); } });
+        if (isOp && external) actions.push({ nodes: [_menuItem('fa-file-arrow-up', 'Replace certificate')], fn: function () { openCertDetail(domain); openReplaceCertificate(domain); } });
+        if (isOp && !external) actions.push({ nodes: [_menuItem('fa-bolt', 'Force renew')], fn: function () { renewCertificate(domain, true); } });
+        actions.push({ nodes: [_menuItem('fa-code', 'Copy API command')], fn: function () { copyCurlCommand(domain); } });
+        if (isOp && !external) actions.push({ nodes: [_menuItem(autoOn ? 'fa-toggle-on' : 'fa-toggle-off', autoOn ? 'Disable auto-renew' : 'Enable auto-renew')], fn: function () { toggleAutoRenew(domain, autoOn); } });
+        if (isAdmin) actions.push({ nodes: [dom('div', {class: 'my-1 border-t border-border'}), _menuItem('fa-trash-can', 'Delete certificate', true)], fn: function () { deleteCertificate(domain); } });
         if (!actions.length) return;
         var menu = document.createElement('div');
         menu.className = 'fixed w-52 py-1 bg-surface border border-border rounded-lg shadow-xl text-sm';
         menu.style.zIndex = '60';
         menu.setAttribute('role', 'menu');
-        menu.innerHTML = actions.map(function (a) { return a.html; }).join('');
+        menu.replaceChildren(CertMate.fragment(actions.map(function (a) { return a.nodes; })));
         document.body.appendChild(menu);
         var r = btn.getBoundingClientRect();
         var top = r.bottom + 4;
@@ -1548,27 +1661,17 @@
     // the panel slides in, so the user never sees an empty card or the
     // previous cert's contents while the new HTML is rendering. Mirrors
     // the populated structure (status block, expiry box, action list).
-    function certDetailSkeletonHtml() {
-        return '<div class="space-y-6 animate-pulse" aria-hidden="true">' +
+    function certDetailSkeletonNode() {
+        function bar(size) { return dom('div', {class: 'skeleton ' + size}); }
+        function pair(label, value) { return dom('div', {class: 'flex justify-between'}, [bar('h-3 ' + label), bar('h-3 ' + value)]); }
+        return dom('div', {class: 'space-y-6 animate-pulse', 'aria-hidden': 'true'}, [
             // Status block
-            '<div class="space-y-2">' +
-                '<div class="skeleton h-3 w-16"></div>' +
-                '<div class="skeleton h-6 w-32"></div>' +
-            '</div>' +
-            // Definition list (Issuer, SANs, Provider, …)
-            '<div class="space-y-3">' +
-                '<div class="flex justify-between"><div class="skeleton h-3 w-20"></div><div class="skeleton h-3 w-36"></div></div>' +
-                '<div class="flex justify-between"><div class="skeleton h-3 w-16"></div><div class="skeleton h-3 w-40"></div></div>' +
-                '<div class="flex justify-between"><div class="skeleton h-3 w-24"></div><div class="skeleton h-3 w-32"></div></div>' +
-                '<div class="flex justify-between"><div class="skeleton h-3 w-20"></div><div class="skeleton h-3 w-28"></div></div>' +
-            '</div>' +
+            dom('div', {class: 'space-y-2'}, [bar('h-3 w-16'), bar('h-6 w-32')]),
+            // Definition list (Issuer, SANs, Provider, ...)
+            dom('div', {class: 'space-y-3'}, [pair('w-20', 'w-36'), pair('w-16', 'w-40'), pair('w-24', 'w-32'), pair('w-20', 'w-28')]),
             // Action buttons stack
-            '<div class="space-y-2 pt-4">' +
-                '<div class="skeleton h-9 w-full rounded-md"></div>' +
-                '<div class="skeleton h-9 w-full rounded-md"></div>' +
-                '<div class="skeleton h-9 w-full rounded-md"></div>' +
-            '</div>' +
-        '</div>';
+            dom('div', {class: 'space-y-2 pt-4'}, [bar('h-9 w-full rounded-md'), bar('h-9 w-full rounded-md'), bar('h-9 w-full rounded-md')])
+        ]);
     }
 
     // Element focused before the detail modal opened, so focus can be
@@ -1605,19 +1708,25 @@
     // Read-only for a viewer; an operator gets an Edit control, because the
     // PATCH behind it needs that role. The note is text, not HTML: it goes in
     // through textContent-safe escaping and keeps its line breaks with CSS.
-    function labelsSectionHtml(cert) {
+    function labelsSectionNode(cert) {
         var tags = Array.isArray(cert.tags) ? cert.tags : [];
         var notes = cert.notes || '';
         var canEdit = roleAtLeast('operator');
-        var empty = '<span class="text-sm text-muted">' + (canEdit ? 'Nothing recorded yet.' : 'Nothing recorded.') + '</span>';
         var body = (tags.length || notes)
-            ? (tags.length ? '<div class="flex flex-wrap gap-1 mb-2">' + tagChipsHtml(tags) + '</div>' : '') +
-              (notes ? '<p class="text-sm text-foreground whitespace-pre-wrap break-words">' + escapeHtml(notes) + '</p>' : '')
-            : empty;
-        return '<div class="flex items-center justify-between mb-3">' +
-            '<h3 class="text-xs font-semibold text-muted uppercase tracking-wider">Notes &amp; tags</h3>' +
-            (canEdit ? '<button type="button" data-labels-edit="' + escapeHtml(cert.domain) + '" aria-label="Edit notes and tags" class="-my-2 -mr-2 inline-flex items-center justify-center min-w-11 min-h-11 md:min-w-8 md:min-h-8 px-2 rounded-lg text-xs text-info-fg hover:underline">Edit</button>' : '') +
-            '</div>' + body;
+            ? [tags.length ? dom('div', {class: 'flex flex-wrap gap-1 mb-2'}, tagChipNodes(tags)) : null,
+               notes ? dom('p', {class: 'text-sm text-foreground whitespace-pre-wrap break-words'}, notes) : null]
+            : dom('span', {class: 'text-sm text-muted'}, canEdit ? 'Nothing recorded yet.' : 'Nothing recorded.');
+        return CertMate.fragment([
+            dom('div', {class: 'flex items-center justify-between mb-3'}, [
+                dom('h3', {class: 'text-xs font-semibold text-muted uppercase tracking-wider'}, 'Notes & tags'),
+                canEdit ? dom('button', {type: 'button', 'data-labels-edit': cert.domain, 'aria-label': 'Edit notes and tags', class: '-my-2 -mr-2 inline-flex items-center justify-center min-w-11 min-h-11 md:min-w-8 md:min-h-8 px-2 rounded-lg text-xs text-info-fg hover:underline'}, 'Edit') : null
+            ]),
+            body
+        ]);
+    }
+    // The same section as markup, for the detail panel's template.
+    function labelsSectionHtml(cert) {
+        return htmlOf(labelsSectionNode(cert));
     }
 
     function wireLabelsSection(domain) {
@@ -1651,7 +1760,7 @@
             '</div>';
         section.querySelector('[data-labels-save]').addEventListener('click', function () { saveLabels(domain); });
         section.querySelector('[data-labels-cancel]').addEventListener('click', function () {
-            section.innerHTML = labelsSectionHtml(cert);
+            section.replaceChildren(labelsSectionNode(cert));
             wireLabelsSection(domain);
         });
         document.getElementById('certLabelTags').focus();
@@ -1680,7 +1789,7 @@
             cert.notes = res.body.notes || null;
             var section = document.getElementById('certLabelsSection');
             if (section) {
-                section.innerHTML = labelsSectionHtml(cert);
+                section.replaceChildren(labelsSectionNode(cert));
                 wireLabelsSection(domain);
             }
             renderTagFilterBar();
@@ -1704,7 +1813,7 @@
         // stale HTML, and on slow devices the panel could slide in over an
         // empty white card. The skeleton matches the populated layout so the
         // transition reads as "loading detail" rather than "broken".
-        content.innerHTML = certDetailSkeletonHtml();
+        content.replaceChildren(certDetailSkeletonNode());
 
         var safeDomain = escapeHtml(cert.domain);
         var providerLabel = providerDisplayName(cert.dns_provider);
@@ -1958,7 +2067,7 @@
             // blank surface — prevents the previous cert's details from
             // flashing visible for a frame when opening cert B right after
             // closing cert A.
-            if (content) content.innerHTML = '';
+            if (content) content.replaceChildren();
         }, 200);
         if (_lastDetailFocus && _lastDetailFocus.focus) _lastDetailFocus.focus();
     }
@@ -2184,7 +2293,7 @@
         // and the user re-clicked.
         // A sweep already running: a second press does not start another.
         if (button && button.getAttribute('aria-busy') === 'true') return;
-        var originalText = button ? button.innerHTML : '';
+        var restoreLabel = button ? CertMate.keepContent(button) : null;
         var originalLabel = button ? button.getAttribute('aria-label') : null;
         var originalTitle = button ? button.getAttribute('title') : null;
         if (button) {
@@ -2200,7 +2309,7 @@
 
         var restoreButton = function () {
             if (button) {
-                button.innerHTML = originalText;
+                restoreLabel();
                 button.removeAttribute('aria-disabled');
                 button.removeAttribute('aria-busy');
                 if (originalLabel !== null) button.setAttribute('aria-label', originalLabel);
@@ -2243,14 +2352,15 @@
                 return;
             }
             triggerButton.disabled = false;
-            if (triggerButton.dataset.originalHtml) {
-                triggerButton.innerHTML = triggerButton.dataset.originalHtml;
-                delete triggerButton.dataset.originalHtml;
+            if (checkContent.has(triggerButton)) {
+                checkContent.get(triggerButton)();
+                checkContent.delete(triggerButton);
             }
         };
 
         if (triggerButton) {
-            triggerButton.dataset.originalHtml = triggerButton.innerHTML;
+            if (triggerButton.hasChildNodes()) checkContent.set(triggerButton, CertMate.keepContent(triggerButton));
+            else checkContent.delete(triggerButton);
             triggerButton.disabled = true;
             // The icon turns into the spinner and the word stays: the button
             // keeps its width while the check runs.
@@ -2428,7 +2538,7 @@
                 // of replacing the chip with stale "Role: Status" text.
                 var detail = statusElement.getAttribute('data-deployment-variant') === 'square';
                 statusElement.className = detail ? deploymentSquareClass(display) : deploymentChipClass(display);
-                statusElement.innerHTML = deploymentChipInner(display, detail);
+                statusElement.replaceChildren.apply(statusElement, deploymentChipNodes(display, detail).filter(Boolean));
                 var title = display.text;
                 if (roleResult && roleResult.method) {
                     title += ' via ' + roleResult.method;
@@ -2459,7 +2569,7 @@
         var keyless = certificates.filter(function (cert) { return cert.reissue_required === true; });
         if (keyless.length === 0) {
             banner.classList.add('hidden');
-            banner.innerHTML = '';
+            banner.replaceChildren();
             return;
         }
         var names = keyless.slice(0, 5).map(function (cert) { return escapeHtml(cert.domain); }).join(', ') +
@@ -2799,39 +2909,41 @@
     // and the link opened Settings on General. Each step now names its gap
     // and links to the tab where it is closed. No "enable authentication"
     // step: setup turns local login on before this page can be reached.
-    function welcomeStepsHtml() {
+    function welcomeStepNodes() {
         var steps = [];
         var settingsLink = function (tab, label) {
-            return '<a href="/settings#' + tab + '" class="text-info-fg font-medium hover:underline">' + label + '</a>';
+            return dom('a', {href: '/settings#' + tab, class: 'text-info-fg font-medium hover:underline'}, label);
         };
         if (setupState.loaded) {
             if (!configuredCAs.length) {
                 steps.push(setupState.email
-                    ? 'Set up your certificate authority in ' + settingsLink('ca', 'Settings, CA')
-                    : 'Add the contact email for your certificate authority account, in ' +
-                        settingsLink('ca', 'Settings, CA'));
+                    ? ['Set up your certificate authority in ', settingsLink('ca', 'Settings, CA')]
+                    : ['Add the contact email for your certificate authority account, in ',
+                        settingsLink('ca', 'Settings, CA')]);
             }
             if (defaultChallengeType === 'dns-01' &&
                     !(setupState.dnsProvider && (providerAccounts[setupState.dnsProvider] || []).length)) {
                 var option = setupState.dnsProvider &&
                     document.querySelector('#dns_provider_select option[value="' + CSS.escape(setupState.dnsProvider) + '"]');
                 var name = option ? option.textContent.trim() : '';
-                steps.push('Add the credentials of your DNS provider' +
-                    (name ? ' (' + CertMate.escapeHtml(name) + ')' : '') + ' in ' + settingsLink('dns', 'Settings, DNS'));
+                steps.push(['Add the credentials of your DNS provider' +
+                    (name ? ' (' + name + ')' : '') + ' in ', settingsLink('dns', 'Settings, DNS')]);
             }
         }
-        steps.push('Create your first certificate with the <strong>Create Certificate</strong> button below');
+        steps.push(['Create your first certificate with the ', dom('strong', null, 'Create Certificate'), ' button below']);
         return steps.map(function (step, i) {
-            return '<li class="flex items-start"><span class="flex-shrink-0 w-6 h-6 flex items-center justify-center bg-primary text-white rounded-full text-xs font-bold mr-3 mt-0.5">' +
-                (i + 1) + '</span><span class="text-label">' + step + '</span></li>';
-        }).join('');
+            return dom('li', {class: 'flex items-start'}, [
+                dom('span', {class: 'flex-shrink-0 w-6 h-6 flex items-center justify-center bg-primary text-white rounded-full text-xs font-bold mr-3 mt-0.5'}, i + 1),
+                dom('span', {class: 'text-label'}, step)
+            ]);
+        });
     }
 
     // Settings or DNS accounts read again (after the wizard saved them): the
     // steps on screen follow.
     function refreshWelcomeSteps() {
         var list = document.getElementById('welcomeSteps');
-        if (list) list.innerHTML = welcomeStepsHtml();
+        if (list) list.replaceChildren(CertMate.fragment(welcomeStepNodes()));
     }
 
     function updateCAAccountSelection() {
@@ -2928,51 +3040,53 @@
         var selectedCA = caSelect.value;
 
         if (selectedCA) {
-            var infoText = '';
+            // The glyph's classes and the sentence after it.
+            var info;
             switch (selectedCA) {
                 case 'letsencrypt':
-                    infoText = '<i aria-hidden="true" class="fas fa-leaf mr-1 text-green-500"></i> Free certificates with 90-day validity and automatic renewal';
+                    info = ['fas fa-leaf mr-1 text-green-500', ' Free certificates with 90-day validity and automatic renewal'];
                     break;
                 case 'letsencrypt_staging':
-                    infoText = '<i aria-hidden="true" class="fas fa-flask mr-1 text-yellow-500"></i> Staging environment for testing - certificates are NOT trusted by browsers, but rate limits are generous';
+                    info = ['fas fa-flask mr-1 text-yellow-500', ' Staging environment for testing - certificates are NOT trusted by browsers, but rate limits are generous'];
                     break;
                 case 'zerossl':
-                    infoText = '<i aria-hidden="true" class="fas fa-certificate mr-1 text-yellow-500"></i> Free certificates with 90-day validity via ZeroSSL (requires EAB)';
+                    info = ['fas fa-certificate mr-1 text-yellow-500', ' Free certificates with 90-day validity via ZeroSSL (requires EAB)'];
                     break;
                 case 'google':
-                    infoText = '<i aria-hidden="true" class="fab fa-google mr-1 text-blue-500"></i> Free certificates from Google Trust Services (requires EAB)';
+                    info = ['fab fa-google mr-1 text-blue-500', ' Free certificates from Google Trust Services (requires EAB)'];
                     break;
                 case 'actalis':
-                    infoText = '<i aria-hidden="true" class="fas fa-certificate mr-1 text-blue-500"></i> Free 90-day DV certificates from Actalis, European CA (requires EAB, single domain only)';
+                    info = ['fas fa-certificate mr-1 text-blue-500', ' Free 90-day DV certificates from Actalis, European CA (requires EAB, single domain only)'];
                     break;
                 case 'digicert':
-                    infoText = '<i aria-hidden="true" class="fas fa-shield-alt mr-1 text-blue-500"></i> Enterprise certificates (requires EAB credentials configured in Settings)';
+                    info = ['fas fa-shield-alt mr-1 text-blue-500', ' Enterprise certificates (requires EAB credentials configured in Settings)'];
                     break;
                 case 'sectigo':
-                    infoText = '<i aria-hidden="true" class="fas fa-shield-alt mr-1 text-blue-500"></i> Sectigo SCM ACME (requires account directory URL and EAB credentials; prevalidated mode is available for already-authorized names)';
+                    info = ['fas fa-shield-alt mr-1 text-blue-500', ' Sectigo SCM ACME (requires account directory URL and EAB credentials; prevalidated mode is available for already-authorized names)'];
                     break;
                 case 'sslcom':
-                    infoText = '<i aria-hidden="true" class="fas fa-shield-alt mr-1 text-indigo-500"></i> Enterprise certificates from SSL.com (requires EAB)';
+                    info = ['fas fa-shield-alt mr-1 text-indigo-500', ' Enterprise certificates from SSL.com (requires EAB)'];
                     break;
                 case 'private_ca':
-                    infoText = '<i aria-hidden="true" class="fas fa-building mr-1 text-purple-500"></i> Internal CA certificates (requires ACME URL configured in Settings)';
+                    info = ['fas fa-building mr-1 text-purple-500', ' Internal CA certificates (requires ACME URL configured in Settings)'];
                     break;
                 default:
                     // A certificate may still carry a removed/unknown CA in its
                     // metadata (e.g. the discontinued BuyPass). Show a clear note
                     // instead of a blank line.
-                    infoText = '<i aria-hidden="true" class="fas fa-exclamation-triangle mr-1 text-yellow-500"></i> This certificate authority is no longer available; reissue with a supported CA';
+                    info = ['fas fa-exclamation-triangle mr-1 text-yellow-500', ' This certificate authority is no longer available; reissue with a supported CA'];
                     break;
             }
-            infoDiv.innerHTML = infoText;
+            infoDiv.replaceChildren(dom('i', {'aria-hidden': 'true', class: info[0]}), info[1]);
             infoDiv.classList.remove('hidden');
         } else if (!configuredCAs.length && caNotUsableReason()) {
             // No CA can issue: say which one needs what, and where to add it.
             var reason = caNotUsableReason();
             var cut = reason.lastIndexOf(': ');
-            infoDiv.innerHTML = '<i class="fas fa-exclamation-triangle mr-1 text-warning-fg" aria-hidden="true"></i> ' +
-                escapeHtml(reason.slice(0, cut)) + ': <a href="/settings#ca" class="underline text-primary">' +
-                escapeHtml(reason.slice(cut + 2)) + '</a>';
+            infoDiv.replaceChildren(
+                dom('i', {class: 'fas fa-exclamation-triangle mr-1 text-warning-fg', 'aria-hidden': 'true'}),
+                ' ' + reason.slice(0, cut) + ': ',
+                dom('a', {href: '/settings#ca', class: 'underline text-primary'}, reason.slice(cut + 2)));
             infoDiv.classList.remove('hidden');
         } else {
             infoDiv.classList.add('hidden');
@@ -3337,13 +3451,13 @@
             });
 
             var rows = challengeNames.map(function (source) {
-                return '<div class="mt-1"><code class="font-mono bg-gray-100 dark:bg-gray-600 px-1 rounded">'
-                    + escapeHtml(source)
-                    + '</code> &rarr; <code class="font-mono bg-gray-100 dark:bg-gray-600 px-1 rounded">'
-                    + escapeHtml(target)
-                    + '</code></div>';
-            }).join('');
-            help.innerHTML = 'Create these CNAMEs:' + rows;
+                return dom('div', {class: 'mt-1'}, [
+                    dom('code', {class: 'font-mono bg-gray-100 dark:bg-gray-600 px-1 rounded'}, source),
+                    ' \u2192 ',
+                    dom('code', {class: 'font-mono bg-gray-100 dark:bg-gray-600 px-1 rounded'}, target)
+                ]);
+            });
+            help.replaceChildren('Create these CNAMEs:', CertMate.fragment(rows));
         } else {
             help.innerHTML = 'Use DNS-01 Alias Mode when <code class="font-mono bg-gray-100 dark:bg-gray-600 px-1 rounded">_acme-challenge.yourdomain.com</code> '
                 + 'is CNAMEd to a validation zone you control. Enter the target FQDN (without the <code class="font-mono bg-gray-100 dark:bg-gray-600 px-1 rounded">_acme-challenge.</code> prefix).';
@@ -3370,22 +3484,29 @@
             if (check.error) {
                 found = check.error;
             }
-            return '<div class="mt-2 text-xs ' + rowClass + '">' +
-                '<div><i aria-hidden="true" class="fas ' + (check.ok ? 'fa-check' : 'fa-times') + ' mr-1"></i>' +
-                '<code class="font-mono bg-surface-2 px-1 rounded">' + escapeHtml(check.source) + '</code>' +
-                aliasCopyButtonHtml(check.source) + '</div>' +
-                '<div class="mt-1 ml-5">Expected: <code class="font-mono bg-surface-2 px-1 rounded">' + escapeHtml(check.expected_target) + '</code>' +
-                aliasCopyButtonHtml(check.expected_target) + '</div>' +
-                '<div class="mt-1 ml-5">Found: <code class="font-mono bg-surface-2 px-1 rounded">' + escapeHtml(found) + '</code></div>' +
-                '</div>';
-        }).join('');
+            return dom('div', {class: 'mt-2 text-xs ' + rowClass}, [
+                dom('div', null, [
+                    dom('i', {'aria-hidden': 'true', class: 'fas ' + (check.ok ? 'fa-check' : 'fa-times') + ' mr-1'}),
+                    dom('code', {class: 'font-mono bg-surface-2 px-1 rounded'}, check.source),
+                    aliasCopyButtonNodes(check.source)
+                ]),
+                dom('div', {class: 'mt-1 ml-5'}, [
+                    'Expected: ',
+                    dom('code', {class: 'font-mono bg-surface-2 px-1 rounded'}, check.expected_target),
+                    aliasCopyButtonNodes(check.expected_target)
+                ]),
+                dom('div', {class: 'mt-1 ml-5'}, ['Found: ', dom('code', {class: 'font-mono bg-surface-2 px-1 rounded'}, found)])
+            ]);
+        });
 
-        if (!rows) {
-            rows = '<div class="mt-2 text-xs text-muted">No DNS-01 alias records to check.</div>';
+        if (!rows.length) {
+            rows = [dom('div', {class: 'mt-2 text-xs text-muted'}, 'No DNS-01 alias records to check.')];
         }
 
         target.className = 'mt-2 rounded-md border p-3 ' + headerClass;
-        target.innerHTML = '<div class="text-xs font-semibold"><i aria-hidden="true" class="fas ' + icon + ' mr-1"></i>' + title + '</div>' + rows;
+        target.replaceChildren(
+            dom('div', {class: 'text-xs font-semibold'}, [dom('i', {'aria-hidden': 'true', class: 'fas ' + icon + ' mr-1'}), title]),
+            CertMate.fragment(rows));
         target.classList.remove('hidden');
     }
 
@@ -3447,7 +3568,7 @@
         var target = document.getElementById('caa_warning');
         if (target) {
             target.classList.add('hidden');
-            target.innerHTML = '';
+            target.replaceChildren();
         }
     }
 
@@ -3680,12 +3801,10 @@
         var dialog = document.getElementById('createCertFormContainer');
         if (title) {
             if (editing) {
-                if (!title.dataset.createHtml) {
-                    title.dataset.createHtml = title.innerHTML;
-                }
+                if (!createContent.has(title)) createContent.set(title, CertMate.keepContent(title));
                 title.innerHTML = '<i aria-hidden="true" class="fas fa-pen mr-2 text-primary"></i>Edit Certificate';
-            } else if (title.dataset.createHtml) {
-                title.innerHTML = title.dataset.createHtml;
+            } else if (createContent.has(title)) {
+                createContent.get(title)();
             }
         }
         if (dialog) {
@@ -3698,18 +3817,21 @@
                 banner.className = 'mb-4 p-3 rounded-md bg-warning-surface border border-warning-line text-sm text-warning-fg flex items-center justify-between gap-4';
                 form.insertBefore(banner, form.firstChild);
             }
-            banner.innerHTML = '<span><i aria-hidden="true" class="fas fa-pen mr-2"></i>Editing <strong>' + escapeHtml(domain) + '</strong>: reissue now to replace the certificate in place, or save the changes for the next renewal, which orders nothing from the CA today. The current certificate keeps serving until a reissue succeeds; the key shape is preserved unless explicitly changed.</span>' +
-                '<button type="button" data-click="cancelEditReissue" class="shrink-0 px-3 py-1 border border-warning-line rounded-md text-xs font-medium hover:bg-amber-100 dark:hover:bg-amber-900/40">Cancel edit</button>';
+            banner.replaceChildren(
+                dom('span', null, [
+                    dom('i', {'aria-hidden': 'true', class: 'fas fa-pen mr-2'}),
+                    'Editing ', dom('strong', null, domain),
+                    ': reissue now to replace the certificate in place, or save the changes for the next renewal, which orders nothing from the CA today. The current certificate keeps serving until a reissue succeeds; the key shape is preserved unless explicitly changed.'
+                ]),
+                dom('button', {type: 'button', 'data-click': 'cancelEditReissue', class: 'shrink-0 px-3 py-1 border border-warning-line rounded-md text-xs font-medium hover:bg-amber-100 dark:hover:bg-amber-900/40'}, 'Cancel edit'));
             if (submitBtn) {
-                if (!submitBtn.dataset.createHtml) {
-                    submitBtn.dataset.createHtml = submitBtn.innerHTML;
-                }
+                if (!createContent.has(submitBtn)) createContent.set(submitBtn, CertMate.keepContent(submitBtn));
                 submitBtn.innerHTML = '<i aria-hidden="true" class="fas fa-sync-alt mr-2"></i>Reissue Certificate Now';
             }
         } else {
             if (banner) banner.remove();
-            if (submitBtn && submitBtn.dataset.createHtml) {
-                submitBtn.innerHTML = submitBtn.dataset.createHtml;
+            if (submitBtn && createContent.has(submitBtn)) {
+                createContent.get(submitBtn)();
             }
         }
     }
@@ -4062,11 +4184,11 @@
         });
         [form.querySelector('button[type="submit"]'), document.getElementById('drawerTitle')].forEach(function (el) {
             if (importing) {
-                if (el.dataset.importHtml === undefined) el.dataset.importHtml = el.innerHTML;
+                if (!importContent.has(el)) importContent.set(el, CertMate.keepContent(el));
                 el.textContent = 'Import Certificate';
-            } else if (el.dataset.importHtml !== undefined) {
-                el.innerHTML = el.dataset.importHtml;
-                delete el.dataset.importHtml;
+            } else if (importContent.has(el)) {
+                importContent.get(el)();
+                importContent.delete(el);
             }
         });
         document.getElementById('createCertFormContainer').setAttribute('aria-label', importing ? 'Import certificate' : 'New certificate');
@@ -4284,7 +4406,7 @@
         });
         var domainError = '';
         var submitBtn = form.querySelector('button[type="submit"]');
-        var submitBtnOriginalHtml = submitBtn ? submitBtn.innerHTML : null;
+        var restoreSubmit = submitBtn ? CertMate.keepContent(submitBtn) : null;
         if (submitBtn) {
             submitBtn.innerHTML = '<i aria-hidden="true" class="fas fa-spinner fa-spin mr-2"></i>Creating...';
         }
@@ -4493,10 +4615,10 @@
                 keptFocus.el.removeAttribute('aria-disabled');
                 keptFocus.el.readOnly = keptFocus.readOnly;
             }
-            if (submitBtn && submitBtnOriginalHtml !== null) {
+            if (submitBtn && restoreSubmit) {
                 // A reissue or a saved edit has left edit mode by now: the
                 // label captured when it started is not the create form's.
-                submitBtn.innerHTML = (!reissueEditingDomain && submitBtn.dataset.createHtml) || submitBtnOriginalHtml;
+                ((!reissueEditingDomain && createContent.get(submitBtn)) || restoreSubmit)();
             }
             isCreatingCert = false;
             if (domainError) showDomainError(domainError, true);
@@ -4692,7 +4814,7 @@
         // If the body is showing the empty/welcome state, clear it first so the
         // pending rows don't render beneath a "Welcome to CertMate" panel.
         var emptyState = container.querySelector('[data-empty-state]');
-        if (emptyState) container.innerHTML = '';
+        if (emptyState) container.replaceChildren();
         container.insertAdjacentHTML('afterbegin', html);
     }
 
@@ -5232,13 +5354,17 @@
         });
     }
 
+    function aliasCopyButtonNodes(value) {
+        if (!value) return null;
+        return [' ', dom('button', {
+            type: 'button', class: 'ml-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 transition-colors align-middle',
+            'data-copy': value, 'data-click': 'copyAliasValueToClipboard', 'data-pass': 'el',
+            title: 'Copy to clipboard', 'aria-label': 'Copy to clipboard'
+        }, dom('i', {'aria-hidden': 'true', class: 'fas fa-clipboard text-xs'}))];
+    }
+    // The same button as markup, for a message that is still a string.
     function aliasCopyButtonHtml(value) {
-        if (!value) return '';
-        return ' <button type="button" class="ml-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 transition-colors align-middle"' +
-            ' data-copy="' + escapeHtml(value) + '"' +
-            ' data-click="copyAliasValueToClipboard" data-pass="el"' +
-            ' title="Copy to clipboard" aria-label="Copy to clipboard">' +
-            '<i aria-hidden="true" class="fas fa-clipboard text-xs"></i></button>';
+        return value ? htmlOf(CertMate.fragment(aliasCopyButtonNodes(value))) : '';
     }
 
     function copyAliasValueToClipboard(button) {

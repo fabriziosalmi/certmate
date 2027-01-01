@@ -22,8 +22,6 @@
     var dnsProviders = {};
     var isLoading = false;
 
-    var escapeHtml = CertMate.escapeHtml;
-
     // Optional Route53 account fields that are sent even when empty, so that
     // clearing one in a form clears it in the account instead of keeping the
     // value saved before.
@@ -1159,14 +1157,13 @@
         modalTitle.textContent = 'Add ' + (providerNames[provider] || provider) + ' Account';
 
         // Clear previous fields
-        providerFields.innerHTML = '';
+        providerFields.replaceChildren();
         if (accountNameField) accountNameField.value = '';
         if (accountDescField) accountDescField.value = '';
         if (setDefaultCheckbox) setDefaultCheckbox.checked = false;
 
         // Generate provider-specific fields
-        var fields = getProviderFields(provider);
-        providerFields.innerHTML = fields;
+        providerFields.replaceChildren(getProviderFields(provider));
         if (provider === 'route53') toggleRoute53ModalAuthMode(providerFields);
 
         // Store current provider
@@ -1206,7 +1203,7 @@
 
             // Clear form
             document.getElementById('addAccountForm').reset();
-            document.getElementById('modal-provider-fields').innerHTML = '';
+            document.getElementById('modal-provider-fields').replaceChildren();
         }
 
         // Restore focus to the element that triggered the modal
@@ -1261,8 +1258,7 @@
         }
 
         // Generate provider-specific fields with current values
-        var fields = getProviderFields(provider, account);
-        editProviderFields.innerHTML = fields;
+        editProviderFields.replaceChildren(getProviderFields(provider, account));
         if (provider === 'route53') toggleRoute53ModalAuthMode(editProviderFields);
 
         // Show modal. Use the shared, ref-counted scroll lock (it locks the
@@ -1301,7 +1297,7 @@
 
             // Clear form
             document.getElementById('editAccountForm').reset();
-            document.getElementById('edit-modal-provider-fields').innerHTML = '';
+            document.getElementById('edit-modal-provider-fields').replaceChildren();
         }
 
         // Restore focus to the element that triggered the modal
@@ -1444,37 +1440,33 @@
         };
 
         var fields = fieldMappings[provider] || [];
-        var html = '';
+        var FIELD_CLASS = 'mt-1 block w-full border border-border bg-input text-foreground rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-primary focus:border-primary';
 
-        fields.forEach(function (field) {
-            var value = escapeHtml(existingData[field.name] || field.defaultValue || '');
+        // The fields as DOM nodes (CertMate.el): a saved value goes in as an
+        // attribute or as text, never as markup.
+        return CertMate.fragment(fields.map(function (field) {
+            var value = String(existingData[field.name] || field.defaultValue || '');
             var fieldId = 'modal-' + field.name;
-
-            html += '<div class="mb-4">';
-            html += '<label for="' + fieldId + '" class="block text-sm font-medium text-label mb-1">';
-            html += field.label + (field.required ? ' *' : '');
-            html += '</label>';
+            var control;
 
             if (field.type === 'select') {
-                html += '<select id="' + fieldId + '" name="' + field.name + '" class="mt-1 block w-full border border-border bg-input text-foreground rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-primary focus:border-primary" ' + (field.required ? 'required' : '') + '>';
-                if (!field.required) {
-                    html += '<option value="">Select ' + field.label.toLowerCase() + '</option>';
-                }
-                field.options.forEach(function (option) {
-                    var selected = value === option.value ? 'selected' : '';
-                    html += '<option value="' + option.value + '" ' + selected + '>' + option.label + '</option>';
-                });
-                html += '</select>';
+                control = CertMate.el('select', {id: fieldId, name: field.name, class: FIELD_CLASS, required: !!field.required}, [
+                    !field.required ? CertMate.el('option', {value: ''}, 'Select ' + field.label.toLowerCase()) : null,
+                    field.options.map(function (option) {
+                        return CertMate.el('option', {value: option.value, selected: value === option.value}, option.label);
+                    })
+                ]);
             } else if (field.type === 'textarea') {
-                html += '<textarea id="' + fieldId + '" name="' + field.name + '" rows="4" class="mt-1 block w-full border border-border bg-input text-foreground rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-primary focus:border-primary" placeholder="' + field.placeholder + '" ' + (field.required ? 'required' : '') + '>' + value + '</textarea>';
+                control = CertMate.el('textarea', {id: fieldId, name: field.name, rows: '4', class: FIELD_CLASS, placeholder: field.placeholder, required: !!field.required}, value);
             } else {
-                html += '<input type="' + field.type + '" id="' + fieldId + '" name="' + field.name + '" class="mt-1 block w-full border border-border bg-input text-foreground rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-primary focus:border-primary" placeholder="' + field.placeholder + '" value="' + value + '" ' + (field.required ? 'required' : '') + '>';
+                control = CertMate.el('input', {type: field.type, id: fieldId, name: field.name, class: FIELD_CLASS, placeholder: field.placeholder, value: value, required: !!field.required});
             }
 
-            html += '</div>';
-        });
-
-        return html;
+            return CertMate.el('div', {class: 'mb-4'}, [
+                CertMate.el('label', {for: fieldId, class: 'block text-sm font-medium text-label mb-1'}, field.label + (field.required ? ' *' : '')),
+                control
+            ]);
+        }));
     }
 
     // =============================================
@@ -1695,7 +1687,7 @@
 
             if (providerData && providerData.accounts && providerData.accounts.length > 0) {
                 // Show multi-account interface
-                accountsListContainer.innerHTML = '';
+                accountsListContainer.replaceChildren();
 
                 providerData.accounts.forEach(function (account) {
                     var isDefault = (currentSettings.default_accounts && currentSettings.default_accounts[provider]) === account.id;
@@ -1731,51 +1723,47 @@
     var ACCOUNT_DELETE = ACCOUNT_ACTION + ' text-danger-fg';
     var ACCOUNT_ICONS = { check: 'fa-plug', edit: 'fa-pen', delete: 'fa-trash-alt' };
 
-    function accountButtonHtml(action, label) {
-        return '<i class="fas ' + ACCOUNT_ICONS[action] + ' mr-1" aria-hidden="true"></i>' + label;
+    // An account button's glyph and label, as nodes (CertMate.el).
+    function accountButtonContent(action, label) {
+        return CertMate.fragment([CertMate.el('i', {class: 'fas ' + ACCOUNT_ICONS[action] + ' mr-1', 'aria-hidden': 'true'}), label]);
     }
 
     function createAccountCard(provider, account, isDefault) {
         var card = document.createElement('div');
         card.className = 'bg-input border border-border rounded-lg p-4';
 
-        var safeName = escapeHtml(account.name);
-        var safeDesc = escapeHtml(account.description);
-        var safeId = escapeHtml(account.id);
-        var safeProvider = escapeHtml(provider);
+        var id = account.id == null ? '' : String(account.id);
+        var accountAction = function (action, label, classes) {
+            return CertMate.el('button', {type: 'button', 'data-action': action, 'data-provider': provider == null ? '' : provider, 'data-account-id': id, class: classes},
+                accountButtonContent(action, label));
+        };
 
-        var descHtml = account.description ? '<p class="text-xs text-muted mt-1">' + safeDesc + '</p>' : '';
-        var defaultBadge = isDefault ? '<span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-info-surface text-blue-800 dark:text-blue-400"><i aria-hidden="true" class="fas fa-star mr-1"></i>Default</span>' : '';
-
-        // An account the server says cannot issue (#1469): the empty "default"
-        // a fresh instance carries, or one missing a required field.
-        var noCredentialsBadge = account.hasCredentials === false
-            ? '<span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-warning-surface text-warning-fg">No credentials</span>'
-            : '';
-
-        card.innerHTML =
+        card.replaceChildren(
             // Wraps: with Check credentials the three buttons squeezed the
             // name and the last check into a column a word wide on a phone.
-            '<div class="flex flex-wrap items-center justify-between gap-3">' +
-            '<div class="flex-1 min-w-40">' +
-            // Wraps: with both badges the row was 3 px wider than a 360 px phone.
-            '<div class="flex flex-wrap items-center gap-2">' +
-            '<h4 class="text-sm font-medium text-foreground">' + safeName + '</h4>' +
-            defaultBadge + noCredentialsBadge +
-            '</div>' +
-            descHtml +
-            '<div class="text-xs text-muted mt-1">ID: ' + safeId + '</div>' +
-            '<div data-last-check-slot></div>' +
-            '</div>' +
-            '<div class="flex flex-wrap items-center gap-2">' +
-            '<button type="button" data-action="check" data-provider="' + safeProvider + '" data-account-id="' + safeId + '"' +
-            ' class="' + ACCOUNT_ACTION + '">' + accountButtonHtml('check', 'Check credentials') + '</button>' +
-            '<button type="button" data-action="edit" data-provider="' + safeProvider + '" data-account-id="' + safeId + '"' +
-            ' class="' + ACCOUNT_ACTION + '">' + accountButtonHtml('edit', 'Edit') + '</button>' +
-            '<button type="button" data-action="delete" data-provider="' + safeProvider + '" data-account-id="' + safeId + '"' +
-            ' class="' + ACCOUNT_DELETE + '">' + accountButtonHtml('delete', 'Delete') + '</button>' +
-            '</div>' +
-            '</div>';
+            CertMate.el('div', {class: 'flex flex-wrap items-center justify-between gap-3'}, [
+                CertMate.el('div', {class: 'flex-1 min-w-40'}, [
+                    // Wraps: with both badges the row was 3 px wider than a 360 px phone.
+                    CertMate.el('div', {class: 'flex flex-wrap items-center gap-2'}, [
+                        CertMate.el('h4', {class: 'text-sm font-medium text-foreground'}, account.name),
+                        isDefault ? CertMate.el('span', {class: 'inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-info-surface text-blue-800 dark:text-blue-400'}, [
+                            CertMate.el('i', {'aria-hidden': 'true', class: 'fas fa-star mr-1'}), 'Default']) : null,
+                        // An account the server says cannot issue (#1469): the empty "default"
+                        // a fresh instance carries, or one missing a required field.
+                        account.hasCredentials === false
+                            ? CertMate.el('span', {class: 'inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-warning-surface text-warning-fg'}, 'No credentials')
+                            : null
+                    ]),
+                    account.description ? CertMate.el('p', {class: 'text-xs text-muted mt-1'}, account.description) : null,
+                    CertMate.el('div', {class: 'text-xs text-muted mt-1'}, 'ID: ' + id),
+                    CertMate.el('div', {'data-last-check-slot': true})
+                ]),
+                CertMate.el('div', {class: 'flex flex-wrap items-center gap-2'}, [
+                    accountAction('check', 'Check credentials', ACCOUNT_ACTION),
+                    accountAction('edit', 'Edit', ACCOUNT_ACTION),
+                    accountAction('delete', 'Delete', ACCOUNT_DELETE)
+                ])
+            ]));
 
         card.querySelector('[data-last-check-slot]').replaceWith(lastCheckElement(account.lastCheck));
 
@@ -1818,13 +1806,13 @@
 
     function createBackup(type, buttonElement) {
         var button = null;
-        var originalText = '';
+        var restoreLabel = null;
 
         addDebugLog('Creating ' + type + ' backup...', 'info');
 
         // Get button element - either passed directly or from event
         button = buttonElement || (window.event && window.event.target);
-        originalText = button ? button.innerHTML : '';
+        restoreLabel = button && button.hasChildNodes() ? CertMate.keepContent(button) : null;
 
         if (button) {
             button.disabled = true;
@@ -1895,9 +1883,9 @@
             })
             .then(function () {
                 // finally block equivalent - restore button state
-                if (button && originalText) {
+                if (button && restoreLabel) {
                     button.disabled = false;
-                    button.innerHTML = originalText;
+                    restoreLabel();
                 }
             });
     }
@@ -1921,7 +1909,7 @@
         }
 
         var button = buttonElement || (window.event && window.event.target);
-        var originalText = button ? button.innerHTML : '';
+        var restoreLabel = button ? CertMate.keepContent(button) : null;
         if (button) {
             button.disabled = true;
             button.innerHTML = '<i aria-hidden="true" class="fas fa-spinner fa-spin mr-2"></i>Uploading...';
@@ -1958,7 +1946,7 @@
             .finally(function () {
                 if (button) {
                     button.disabled = false;
-                    button.innerHTML = originalText;
+                    restoreLabel();
                 }
             });
     }
@@ -1989,11 +1977,10 @@
                 // Show error in backup list container
                 var backupList = document.getElementById('unified-backup-list');
                 if (backupList) {
-                    backupList.innerHTML =
-                        '<div class="p-4 text-center text-red-500 dark:text-red-400">' +
-                        '<i aria-hidden="true" class="fas fa-exclamation-triangle mr-2"></i>' +
-                        'Error loading backups: ' + CertMate.escapeHtml(error.message) +
-                        '</div>';
+                    backupList.replaceChildren(CertMate.el('div', {class: 'p-4 text-center text-red-500 dark:text-red-400'}, [
+                        CertMate.el('i', {'aria-hidden': 'true', class: 'fas fa-exclamation-triangle mr-2'}),
+                        'Error loading backups: ' + error.message
+                    ]));
                 }
             });
     }
@@ -2030,8 +2017,7 @@
                 var size = CertMate.formatBytes(metadata.size);
                 var reason = metadata.backup_reason || metadata.reason || 'manual';
                 var domains = metadata.total_domains || (metadata.domains && metadata.domains.length) || 0;
-                var safeFilename = escapeHtml(backup.filename);
-                var safeReason = escapeHtml(reason);
+                var filename = backup.filename == null ? '' : String(backup.filename);
                 var iconBtn = 'p-1.5 rounded transition-colors';
                 // Whether this archive can actually bring the instance back.
                 // Automatic backups are taken with secrets masked and cannot:
@@ -2049,7 +2035,7 @@
                 // instance", not "would the endpoint take the file"; the
                 // blocked reason below says what it can still do.
                 var canRestore = backup.can_restore === true;
-                var blockedReason = escapeHtml(backup.restore_blocked_reason ||
+                var blockedReason = String(backup.restore_blocked_reason ||
                     'this archive cannot restore the instance');
                 // Archives written before v2.26.0 carry every private key while
                 // their manifest claims to be share-safe, so this is read from
@@ -2058,37 +2044,41 @@
                 // and crying wolf on those would train people to ignore it.
                 var carriesKeys = backup.contains_key_material === true;
                 var keyCount = backup.key_file_count;
-                var keyBadge = !carriesKeys ? '' :
-                    '<span aria-hidden="true">·</span>' +
-                    '<span class="px-1.5 py-0.5 rounded bg-danger-surface border border-danger-line text-danger-strong text-[11px]" ' +
-                    'title="This archive contains ' + (keyCount || 'private') + ' private key file(s). If it was ever shared or copied off this host, treat those keys as exposed and reissue.">contains private keys</span>';
-                var restoreBadge = canRestore ? '' :
-                    '<span aria-hidden="true">·</span>' +
-                    '<span class="px-1.5 py-0.5 rounded bg-warning-surface border border-warning-line text-warning-strong text-[11px]" title="' + blockedReason + '">cannot restore</span>';
-                return '<div class="flex items-center gap-3 px-3 py-2 rounded-lg border border-border hover:bg-hover transition-colors">' +
-                    '<i class="fas fa-file-zipper text-success-fg text-sm shrink-0" aria-hidden="true"></i>' +
-                    '<div class="flex-1 min-w-0">' +
-                        '<div class="text-sm font-medium text-foreground truncate">' + safeFilename + '</div>' +
-                        '<div class="flex items-center flex-wrap gap-x-2 gap-y-0.5 text-xs text-muted mt-0.5">' +
-                            '<span>' + escapeHtml(createdDate) + '</span>' +
-                            '<span aria-hidden="true">·</span>' +
-                            '<span>' + size + '</span>' +
-                            '<span aria-hidden="true">·</span>' +
-                            '<span>' + domains + ' domains</span>' +
-                            '<span aria-hidden="true">·</span>' +
-                            '<span class="px-1.5 py-0.5 rounded bg-surface-2 text-[11px]">' + safeReason + '</span>' +
-                            restoreBadge +
-                            keyBadge +
-                        '</div>' +
-                    '</div>' +
-                    '<div class="flex items-center gap-0.5 shrink-0">' +
-                        '<button data-action="download-backup" data-backup-type="unified" data-filename="' + safeFilename + '" class="' + iconBtn + ' text-info-fg hover:bg-blue-50 dark:hover:bg-blue-900/30" title="Download backup" aria-label="Download ' + safeFilename + '"><i aria-hidden="true" class="fas fa-download text-sm"></i></button>' +
-                        (canRestore
-                            ? '<button data-action="restore-backup" data-backup-type="unified" data-filename="' + safeFilename + '" class="' + iconBtn + ' text-success-fg hover:bg-green-50 dark:hover:bg-green-900/30" title="Restore backup" aria-label="Restore ' + safeFilename + '"><i aria-hidden="true" class="fas fa-rotate-left text-sm"></i></button>'
-                            : '<button disabled data-backup-type="unified" data-filename="' + safeFilename + '" class="' + iconBtn + ' text-muted opacity-40 cursor-not-allowed" title="Cannot restore: ' + blockedReason + '" aria-label="Cannot restore ' + safeFilename + ': ' + blockedReason + '"><i aria-hidden="true" class="fas fa-rotate-left text-sm"></i></button>') +
-                        '<button data-action="delete-backup" data-backup-type="unified" data-filename="' + safeFilename + '" class="' + iconBtn + ' text-danger-fg hover:bg-red-50 dark:hover:bg-red-900/30" title="Delete backup" aria-label="Delete ' + safeFilename + '"><i aria-hidden="true" class="fas fa-trash text-sm"></i></button>' +
-                    '</div>' +
-                '</div>';
+                var dot = function () { return CertMate.el('span', {'aria-hidden': 'true'}, '\u00b7'); };
+                var keyBadge = !carriesKeys ? null : [dot(),
+                    CertMate.el('span', {
+                        class: 'px-1.5 py-0.5 rounded bg-danger-surface border border-danger-line text-danger-strong text-[11px]',
+                        title: 'This archive contains ' + (keyCount || 'private') + ' private key file(s). If it was ever shared or copied off this host, treat those keys as exposed and reissue.'
+                    }, 'contains private keys')];
+                var restoreBadge = canRestore ? null : [dot(),
+                    CertMate.el('span', {class: 'px-1.5 py-0.5 rounded bg-warning-surface border border-warning-line text-warning-strong text-[11px]', title: blockedReason}, 'cannot restore')];
+                var backupButton = function (attrs, icon) {
+                    return CertMate.el('button', attrs, CertMate.el('i', {'aria-hidden': 'true', class: 'fas ' + icon + ' text-sm'}));
+                };
+                return CertMate.el('div', {class: 'flex items-center gap-3 px-3 py-2 rounded-lg border border-border hover:bg-hover transition-colors'}, [
+                    CertMate.el('i', {class: 'fas fa-file-zipper text-success-fg text-sm shrink-0', 'aria-hidden': 'true'}),
+                    CertMate.el('div', {class: 'flex-1 min-w-0'}, [
+                        CertMate.el('div', {class: 'text-sm font-medium text-foreground truncate'}, filename),
+                        CertMate.el('div', {class: 'flex items-center flex-wrap gap-x-2 gap-y-0.5 text-xs text-muted mt-0.5'}, [
+                            CertMate.el('span', null, createdDate),
+                            dot(),
+                            CertMate.el('span', null, size),
+                            dot(),
+                            CertMate.el('span', null, domains + ' domains'),
+                            dot(),
+                            CertMate.el('span', {class: 'px-1.5 py-0.5 rounded bg-surface-2 text-[11px]'}, reason),
+                            restoreBadge,
+                            keyBadge
+                        ])
+                    ]),
+                    CertMate.el('div', {class: 'flex items-center gap-0.5 shrink-0'}, [
+                        backupButton({'data-action': 'download-backup', 'data-backup-type': 'unified', 'data-filename': filename, class: iconBtn + ' text-info-fg hover:bg-blue-50 dark:hover:bg-blue-900/30', title: 'Download backup', 'aria-label': 'Download ' + filename}, 'fa-download'),
+                        canRestore
+                            ? backupButton({'data-action': 'restore-backup', 'data-backup-type': 'unified', 'data-filename': filename, class: iconBtn + ' text-success-fg hover:bg-green-50 dark:hover:bg-green-900/30', title: 'Restore backup', 'aria-label': 'Restore ' + filename}, 'fa-rotate-left')
+                            : backupButton({disabled: true, 'data-backup-type': 'unified', 'data-filename': filename, class: iconBtn + ' text-muted opacity-40 cursor-not-allowed', title: 'Cannot restore: ' + blockedReason, 'aria-label': 'Cannot restore ' + filename + ': ' + blockedReason}, 'fa-rotate-left'),
+                        backupButton({'data-action': 'delete-backup', 'data-backup-type': 'unified', 'data-filename': filename, class: iconBtn + ' text-danger-fg hover:bg-red-50 dark:hover:bg-red-900/30', title: 'Delete backup', 'aria-label': 'Delete ' + filename}, 'fa-trash')
+                    ])
+                ]);
             }
 
             function bindActions() {
@@ -2106,14 +2096,15 @@
             }
 
             function renderUnified() {
-                var html = all.slice(0, visible).map(backupRow).join('');
+                var rows = all.slice(0, visible).map(backupRow);
                 var remaining = all.length - visible;
                 if (remaining > 0) {
-                    html += '<button type="button" id="backup-show-more" class="w-full mt-1 px-3 py-2 text-xs font-medium text-info-fg border border-border rounded-lg hover:bg-hover transition-colors">' +
-                        '<i aria-hidden="true" class="fas fa-chevron-down mr-1.5"></i>Show ' + Math.min(8, remaining) + ' more (' + remaining + ' hidden)' +
-                    '</button>';
+                    rows.push(CertMate.el('button', {type: 'button', id: 'backup-show-more', class: 'w-full mt-1 px-3 py-2 text-xs font-medium text-info-fg border border-border rounded-lg hover:bg-hover transition-colors'}, [
+                        CertMate.el('i', {'aria-hidden': 'true', class: 'fas fa-chevron-down mr-1.5'}),
+                        'Show ' + Math.min(8, remaining) + ' more (' + remaining + ' hidden)'
+                    ]));
                 }
-                unifiedBackupList.innerHTML = html;
+                unifiedBackupList.replaceChildren(CertMate.fragment(rows));
                 bindActions();
                 var more = document.getElementById('backup-show-more');
                 if (more) more.addEventListener('click', function () { visible += 8; renderUnified(); });
@@ -2501,7 +2492,7 @@
                 row.appendChild(global);
                 var checkButton = document.createElement('button');
                 checkButton.type = 'button';
-                checkButton.innerHTML = accountButtonHtml('check', 'Check credentials');
+                checkButton.replaceChildren(accountButtonContent('check', 'Check credentials'));
                 checkButton.className = ACCOUNT_ACTION;
                 checkButton.addEventListener('click', function () {
                     checkCAAccount(provider, accountId, checkButton);
@@ -2509,13 +2500,13 @@
                 row.appendChild(checkButton);
                 var edit = document.createElement('button');
                 edit.type = 'button';
-                edit.innerHTML = accountButtonHtml('edit', 'Edit');
+                edit.replaceChildren(accountButtonContent('edit', 'Edit'));
                 edit.className = ACCOUNT_ACTION;
                 edit.addEventListener('click', function () { openCAAccountModal(provider, accountId); });
                 row.appendChild(edit);
                 var remove = document.createElement('button');
                 remove.type = 'button';
-                remove.innerHTML = accountButtonHtml('delete', 'Delete');
+                remove.replaceChildren(accountButtonContent('delete', 'Delete'));
                 // .btn dims a disabled button and shows it cannot be pressed.
                 remove.className = ACCOUNT_DELETE;
                 remove.disabled = globalDefault;
@@ -2835,7 +2826,7 @@
         // Show loading state
         var testButton = document.querySelector('button[data-click="testCAProvider"]');
         if (!testButton) return;
-        var originalText = testButton.innerHTML;
+        var restoreLabel = CertMate.keepContent(testButton);
         testButton.innerHTML = '<i aria-hidden="true" class="fas fa-spinner fa-spin mr-1"></i> Testing...';
         testButton.disabled = true;
         showCATestResult(null);
@@ -2869,7 +2860,7 @@
             })
             .then(function () {
                 // finally block equivalent - restore button state
-                testButton.innerHTML = originalText;
+                restoreLabel();
                 testButton.disabled = false;
             });
     }
@@ -3728,8 +3719,8 @@
                     return users[u].role === 'admin';
                 }).length;
 
-                var html = '';
-                Object.keys(users).forEach(function (username) {
+                var el = CertMate.el;
+                var rows = Object.keys(users).map(function (username) {
                     var userInfo = users[username];
                     var roleColor = userInfo.role === 'admin' ? 'bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-300' : userInfo.role === 'operator' ? 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300' : 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300';
                     var statusColor = userInfo.enabled !== false ? 'text-green-500' : 'text-red-500';
@@ -3744,97 +3735,97 @@
                     // inline dropdown that PUTs the new role (issue #255).
                     var roleControl;
                     if (isSoleAdmin) {
-                        roleControl = '<span class="text-xs px-2 py-0.5 rounded-full ' + roleColor + '">' + escapeHtml(userInfo.role || '') + '</span>';
+                        roleControl = el('span', {class: 'text-xs px-2 py-0.5 rounded-full ' + roleColor}, userInfo.role || '');
                     } else {
                         var roleOptions = ['admin', 'operator', 'viewer'].map(function (r) {
-                            return '<option value="' + r + '"' + (userInfo.role === r ? ' selected' : '') + '>' + r + '</option>';
-                        }).join('');
-                        roleControl =
-                            '<select data-action="change-role" data-username="' + escapeHtml(username) + '" data-current="' + escapeHtml(userInfo.role || '') + '"' +
-                            ' class="text-xs px-2 py-0.5 rounded-full border-0 cursor-pointer ' + roleColor + ' focus:ring-2 focus:ring-blue-500 outline-none"' +
-                            ' title="Change role" aria-label="Role of ' + escapeHtml(username) + '">' + roleOptions + '</select>';
+                            return el('option', {value: r, selected: userInfo.role === r}, r);
+                        });
+                        roleControl = el('select', {
+                            'data-action': 'change-role', 'data-username': username, 'data-current': userInfo.role || '',
+                            class: 'text-xs px-2 py-0.5 rounded-full border-0 cursor-pointer ' + roleColor + ' focus:ring-2 focus:ring-blue-500 outline-none',
+                            title: 'Change role', 'aria-label': 'Role of ' + username
+                        }, roleOptions);
                     }
 
-                    var emailHtml = userInfo.email ? '<span class="mr-3"><i aria-hidden="true" class="fas fa-envelope mr-1"></i>' + escapeHtml(userInfo.email) + '</span>' : '';
+                    var emailNode = userInfo.email ? el('span', {class: 'mr-3'}, [el('i', {'aria-hidden': 'true', class: 'fas fa-envelope mr-1'}), userInfo.email]) : null;
 
                     // SSO accounts are managed by the external IdP — badge them
                     // so admins can tell them apart from local credentials.
                     var ssoBadge = isSso
-                        ? '<span class="text-xs px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 dark:bg-indigo-900/30 dark:text-indigo-300"' +
-                          ' title="Single sign-on account' + (userInfo.oidc_issuer ? ' (' + escapeHtml(userInfo.oidc_issuer) + ')' : '') + '">' +
-                          '<i aria-hidden="true" class="fas fa-id-badge mr-1"></i>SSO</span>'
-                        : '';
+                        ? el('span', {
+                            class: 'text-xs px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 dark:bg-indigo-900/30 dark:text-indigo-300',
+                            title: 'Single sign-on account' + (userInfo.oidc_issuer ? ' (' + userInfo.oidc_issuer + ')' : '')
+                        }, [el('i', {'aria-hidden': 'true', class: 'fas fa-id-badge mr-1'}), 'SSO'])
+                        : null;
 
                     // Each button is named for what it does and to whom: the
                     // glyph alone was its name, and every row had the same four
                     // (P16). The title stays for the pointer.
-                    var who = escapeHtml(username);
-                    var rowButton = 'type="button" class="p-2 inline-flex items-center justify-center min-w-11 min-h-11 sm:min-w-9 sm:min-h-9 rounded ';
+                    var who = username;
+                    var rowButton = 'p-2 inline-flex items-center justify-center min-w-11 min-h-11 sm:min-w-9 sm:min-h-9 rounded ';
+                    var neutral = 'text-muted hover:text-gray-700 dark:hover:text-gray-200';
+                    function button(tone, attrs, glyph) {
+                        var all = {type: 'button', class: rowButton + tone};
+                        Object.keys(attrs).forEach(function (k) { all[k] = attrs[k]; });
+                        return el('button', all, el('i', {class: 'fas fa-' + glyph, 'aria-hidden': 'true'}));
+                    }
 
                     // Disable/enable toggle — hidden for the sole admin (cannot
                     // be locked out).
-                    var toggleBtn = isSoleAdmin ? '' :
-                        '<button ' + rowButton + 'text-muted hover:text-gray-700 dark:hover:text-gray-200" data-action="toggle-user" data-username="' + who + '" data-enable="' + (userInfo.enabled === false) + '"' +
-                        ' title="' + (userInfo.enabled !== false ? 'Disable user' : 'Enable user') + '"' +
-                        ' aria-label="' + (userInfo.enabled !== false ? 'Disable ' : 'Enable ') + who + '">' +
-                        '<i class="fas fa-' + (userInfo.enabled !== false ? 'ban' : 'check') + '" aria-hidden="true"></i>' +
-                        '</button>';
+                    var toggleBtn = isSoleAdmin ? null : button(neutral, {
+                        'data-action': 'toggle-user', 'data-username': who, 'data-enable': String(userInfo.enabled === false),
+                        title: userInfo.enabled !== false ? 'Disable user' : 'Enable user',
+                        'aria-label': (userInfo.enabled !== false ? 'Disable ' : 'Enable ') + who
+                    }, userInfo.enabled !== false ? 'ban' : 'check');
 
                     // Password reset — not applicable to SSO accounts (no local
                     // password to set).
-                    var resetBtn = isSso ? '' :
-                        '<button ' + rowButton + 'text-muted hover:text-gray-700 dark:hover:text-gray-200" data-action="reset-password" data-username="' + who + '"' +
-                        ' title="Reset password" aria-label="Reset password of ' + who + '">' +
-                        '<i class="fas fa-key" aria-hidden="true"></i>' +
-                        '</button>';
+                    var resetBtn = isSso ? null : button(neutral, {
+                        'data-action': 'reset-password', 'data-username': who,
+                        title: 'Reset password', 'aria-label': 'Reset password of ' + who
+                    }, 'key');
 
                     // Email — what an SSO login links an existing account by.
-                    var emailBtn =
-                        '<button ' + rowButton + 'text-muted hover:text-gray-700 dark:hover:text-gray-200" data-action="edit-email" data-username="' + who + '"' +
-                        ' data-email="' + escapeHtml(userInfo.email || '') + '"' +
-                        ' title="' + (userInfo.email ? 'Change email' : 'Set email') + '"' +
-                        ' aria-label="' + (userInfo.email ? 'Change email of ' : 'Set email of ') + who + '">' +
-                        '<i class="fas fa-envelope" aria-hidden="true"></i>' +
-                        '</button>';
+                    var emailBtn = button(neutral, {
+                        'data-action': 'edit-email', 'data-username': who,
+                        'data-email': userInfo.email || '',
+                        title: userInfo.email ? 'Change email' : 'Set email',
+                        'aria-label': (userInfo.email ? 'Change email of ' : 'Set email of ') + who
+                    }, 'envelope');
 
                     // Delete — hidden for the sole admin.
-                    var deleteBtn = isSoleAdmin ? '' :
-                        '<button ' + rowButton + 'text-red-500 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300" data-action="delete-user" data-username="' + who + '"' +
-                        ' title="Delete user" aria-label="Delete ' + who + '">' +
-                        '<i class="fas fa-trash" aria-hidden="true"></i>' +
-                        '</button>';
+                    var deleteBtn = isSoleAdmin ? null : button('text-red-500 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300', {
+                        'data-action': 'delete-user', 'data-username': who,
+                        title: 'Delete user', 'aria-label': 'Delete ' + who
+                    }, 'trash');
+
+                    var stateLabel = userInfo.enabled !== false ? 'Active' : 'Disabled';
 
                     // The row wraps: on a phone the actions take a line of
                     // their own under the user instead of running past the
                     // edge of the list (P12).
-                    html +=
-                        '<div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 p-3 bg-gray-50 dark:bg-gray-700/50 rounded-lg">' +
-                        '<div class="flex items-center space-x-3 min-w-0">' +
-                        '<i class="fas fa-user-circle text-2xl text-gray-400 dark:text-gray-500" aria-hidden="true"></i>' +
-                        '<div class="min-w-0">' +
-                        '<div class="flex flex-wrap items-center gap-2">' +
-                        '<span class="font-medium text-foreground min-w-0 [overflow-wrap:anywhere]">' + escapeHtml(username) + '</span>' +
-                        roleControl +
-                        ssoBadge +
-                        '<i class="fas fa-circle text-xs ' + statusColor + '" title="' + (userInfo.enabled !== false ? 'Active' : 'Disabled') + '" aria-hidden="true"></i>' +
-                        '<span class="sr-only">' + (userInfo.enabled !== false ? 'Active' : 'Disabled') + '</span>' +
-                        '</div>' +
-                        '<div class="text-xs text-muted break-words">' +
-                        emailHtml +
-                        '<span><i class="fas fa-clock mr-1" aria-hidden="true"></i>Last login: ' + escapeHtml(lastLogin) + '</span>' +
-                        '</div>' +
-                        '</div>' +
-                        '</div>' +
-                        '<div class="flex items-center justify-end gap-1 w-full sm:w-auto">' +
-                        toggleBtn +
-                        emailBtn +
-                        resetBtn +
-                        deleteBtn +
-                        '</div>' +
-                        '</div>';
+                    return el('div', {class: 'flex flex-wrap items-center justify-between gap-x-3 gap-y-1 p-3 bg-gray-50 dark:bg-gray-700/50 rounded-lg'}, [
+                        el('div', {class: 'flex items-center space-x-3 min-w-0'}, [
+                            el('i', {class: 'fas fa-user-circle text-2xl text-gray-400 dark:text-gray-500', 'aria-hidden': 'true'}),
+                            el('div', {class: 'min-w-0'}, [
+                                el('div', {class: 'flex flex-wrap items-center gap-2'}, [
+                                    el('span', {class: 'font-medium text-foreground min-w-0 [overflow-wrap:anywhere]'}, username),
+                                    roleControl,
+                                    ssoBadge,
+                                    el('i', {class: 'fas fa-circle text-xs ' + statusColor, title: stateLabel, 'aria-hidden': 'true'}),
+                                    el('span', {class: 'sr-only'}, stateLabel)
+                                ]),
+                                el('div', {class: 'text-xs text-muted break-words'}, [
+                                    emailNode,
+                                    el('span', null, [el('i', {class: 'fas fa-clock mr-1', 'aria-hidden': 'true'}), 'Last login: ' + lastLogin])
+                                ])
+                            ])
+                        ]),
+                        el('div', {class: 'flex items-center justify-end gap-1 w-full sm:w-auto'}, [toggleBtn, emailBtn, resetBtn, deleteBtn])
+                    ]);
                 });
 
-                userListDiv.innerHTML = html;
+                userListDiv.replaceChildren(CertMate.fragment(rows));
 
                 // Bind user action buttons via event delegation
                 userListDiv.querySelectorAll('button[data-action]').forEach(function (btn) {
@@ -3863,7 +3854,9 @@
                 var msg = error.name === 'AbortError'
                     ? 'User list request timed out. Click Refresh to retry.'
                     : 'Failed to load users. Click Refresh to retry.';
-                userListDiv.innerHTML = '<div class="text-center py-4 text-red-500 text-sm"><i aria-hidden="true" class="fas fa-exclamation-triangle mr-2"></i> ' + msg + '</div>';
+                userListDiv.replaceChildren(CertMate.el('div', {class: 'text-center py-4 text-red-500 text-sm'}, [
+                    CertMate.el('i', {'aria-hidden': 'true', class: 'fas fa-exclamation-triangle mr-2'}), ' ' + msg
+                ]));
             });
     }
 

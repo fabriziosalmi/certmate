@@ -278,9 +278,9 @@
             testHook: function (hook) {
                 var hookLabel = hook.name || hook.id || 'unnamed';
                 var btn = event && event.target ? event.target.closest('button') : null;
-                var originalHTML;
+                var restoreLabel;
                 if (btn) {
-                    originalHTML = btn.innerHTML;
+                    restoreLabel = CertMate.keepContent(btn);
                     btn.disabled = true;
                     btn.innerHTML = '<i aria-hidden="true" class="fas fa-spinner fa-spin mr-1"></i> Testing...';
                 }
@@ -312,7 +312,7 @@
                     .then(function () {
                         if (btn) {
                             btn.disabled = false;
-                            btn.innerHTML = originalHTML;
+                            restoreLabel();
                         }
                     });
             },

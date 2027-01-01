@@ -5,7 +5,6 @@
 (function() {
     'use strict';
 
-    var escapeHtml = CertMate.escapeHtml;
     var paletteEl = null;
     var inputEl = null;
     var resultsEl = null;
@@ -292,30 +291,35 @@
 
         var typeLabels = { nav: 'Navigation', settings: 'Settings', action: 'Actions', cert: 'Server Certificates', clientcert: 'Client Certificates' };
         var lastType = '';
-        var html = '';
+        var groups = [];
+        var group = null;
 
         currentResults.forEach(function(item, i) {
             if (item.type !== lastType) {
-                if (lastType) html += '</div>';
                 lastType = item.type;
-                html += '<div role="group" aria-labelledby="cmdPaletteGroup-' + i + '">' +
-                    '<div aria-hidden="true" id="cmdPaletteGroup-' + i + '" class="px-4 pt-2 pb-1 text-[10px] font-semibold text-muted uppercase tracking-wider">' + escapeHtml(typeLabels[item.type] || item.type) + '</div>';
+                group = CertMate.el('div', {role: 'group', 'aria-labelledby': 'cmdPaletteGroup-' + i},
+                    CertMate.el('div', {'aria-hidden': 'true', id: 'cmdPaletteGroup-' + i, class: 'px-4 pt-2 pb-1 text-[10px] font-semibold text-muted uppercase tracking-wider'},
+                        typeLabels[item.type] || item.type));
+                groups.push(group);
             }
             var isSelected = i === selectedIndex;
-            html += '<div class="cmd-result flex items-center px-4 py-2 cursor-pointer ' +
-                (isSelected ? 'bg-primary/10 text-primary' : 'text-label hover:bg-gray-100 dark:hover:bg-gray-700/50') +
-                '" role="option" id="' + optionId(i) + '" aria-selected="' + (isSelected ? 'true' : 'false') + '" data-index="' + i + '">' +
-                '<i class="fas ' + escapeHtml(item.icon) + ' w-5 text-center mr-3 ' + (isSelected ? 'text-primary' : 'text-gray-400') + '" aria-hidden="true"></i>' +
-                '<div class="flex-1 min-w-0">' +
-                    '<div class="text-sm font-medium truncate">' + escapeHtml(item.label) + '</div>' +
-                    (item.desc ? '<div class="text-xs text-muted truncate">' + escapeHtml(item.desc) + '</div>' : '') +
-                '</div>' +
-                (item.type === 'action' ? '<i class="fas fa-bolt text-xs text-gray-400 ml-2" aria-hidden="true"></i>' : '<i class="fas fa-arrow-right text-xs text-gray-400 ml-2" aria-hidden="true"></i>') +
-            '</div>';
+            var iconName = item.icon == null ? '' : item.icon;
+            var iconTone = isSelected ? 'text-primary' : 'text-gray-400';
+            group.appendChild(CertMate.el('div', {
+                class: 'cmd-result flex items-center px-4 py-2 cursor-pointer ' +
+                    (isSelected ? 'bg-primary/10 text-primary' : 'text-label hover:bg-gray-100 dark:hover:bg-gray-700/50'),
+                role: 'option', id: optionId(i), 'aria-selected': isSelected ? 'true' : 'false', 'data-index': i
+            }, [
+                CertMate.el('i', {class: 'fas ' + iconName + ' w-5 text-center mr-3 ' + iconTone, 'aria-hidden': 'true'}),
+                CertMate.el('div', {class: 'flex-1 min-w-0'}, [
+                    CertMate.el('div', {class: 'text-sm font-medium truncate'}, item.label),
+                    item.desc ? CertMate.el('div', {class: 'text-xs text-muted truncate'}, item.desc) : null
+                ]),
+                CertMate.el('i', {class: 'fas ' + (item.type === 'action' ? 'fa-bolt' : 'fa-arrow-right') + ' text-xs text-gray-400 ml-2', 'aria-hidden': 'true'})
+            ]));
         });
-        html += '</div>';
 
-        resultsEl.innerHTML = html;
+        resultsEl.replaceChildren(CertMate.fragment(groups));
         inputEl.setAttribute('aria-expanded', 'true');
         inputEl.setAttribute('aria-activedescendant', optionId(selectedIndex));
 

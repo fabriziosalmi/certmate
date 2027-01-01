@@ -118,9 +118,9 @@
             saveConfig: function () {
                 var self = this;
                 var btn = document.querySelector('[x-ref="saveNotifBtn"], [data-action="save-notifications"]');
-                var originalHTML;
+                var restoreLabel;
                 if (btn) {
-                    originalHTML = btn.innerHTML;
+                    restoreLabel = CertMate.keepContent(btn);
                     btn.disabled = true;
                     btn.innerHTML = '<i aria-hidden="true" class="fas fa-spinner fa-spin mr-1"></i> Saving...';
                 }
@@ -155,16 +155,16 @@
                     .then(function () {
                         if (btn) {
                             btn.disabled = false;
-                            btn.innerHTML = originalHTML;
+                            restoreLabel();
                         }
                     });
             },
             testSmtp: function () {
                 var self = this;
                 var btn = document.querySelector('[x-ref="testSmtpBtn"], [data-action="test-smtp"]');
-                var originalHTML;
+                var restoreLabel;
                 if (btn) {
-                    originalHTML = btn.innerHTML;
+                    restoreLabel = CertMate.keepContent(btn);
                     btn.disabled = true;
                     btn.innerHTML = '<i aria-hidden="true" class="fas fa-spinner fa-spin mr-1"></i> Testing...';
                 }
@@ -180,15 +180,15 @@
                     .then(function () {
                         if (btn) {
                             btn.disabled = false;
-                            btn.innerHTML = originalHTML;
+                            restoreLabel();
                         }
                     });
             },
             sendDigest: function () {
                 var btn = document.querySelector('[x-ref="sendDigestBtn"], [data-action="send-digest"]');
-                var originalHTML;
+                var restoreLabel;
                 if (btn) {
-                    originalHTML = btn.innerHTML;
+                    restoreLabel = CertMate.keepContent(btn);
                     btn.disabled = true;
                     btn.innerHTML = '<i aria-hidden="true" class="fas fa-spinner fa-spin mr-1"></i> Sending...';
                 }
@@ -206,15 +206,15 @@
                     .then(function () {
                         if (btn) {
                             btn.disabled = false;
-                            btn.innerHTML = originalHTML;
+                            restoreLabel();
                         }
                     });
             },
             testWebhook: function (wh) {
                 var btn = event && event.target ? event.target.closest('button') : null;
-                var originalHTML;
+                var restoreLabel;
                 if (btn) {
-                    originalHTML = btn.innerHTML;
+                    restoreLabel = CertMate.keepContent(btn);
                     btn.disabled = true;
                     btn.innerHTML = '<i aria-hidden="true" class="fas fa-spinner fa-spin mr-1"></i> Testing...';
                 }
@@ -230,7 +230,7 @@
                     .then(function () {
                         if (btn) {
                             btn.disabled = false;
-                            btn.innerHTML = originalHTML;
+                            restoreLabel();
                         }
                     });
             },

@@ -32,12 +32,22 @@
         info: 'bg-blue-500/10 text-info-fg ring-blue-500/20',
         neutral: 'bg-surface-2 text-muted ring-border'
     };
+    var STATUS_SHAPE = 'inline-flex items-center gap-1 h-5 px-2 rounded-full text-xs font-medium ' +
+        'whitespace-nowrap ring-1 ring-inset ';
     CM.statusBadge = function(tone, icon, label, title) {
         var glyph = String(icon || 'fa-circle').replace(/[^a-z0-9 -]/g, '');
-        return '<span class="inline-flex items-center gap-1 h-5 px-2 rounded-full text-xs font-medium whitespace-nowrap ring-1 ring-inset ' +
+        return '<span class="' + STATUS_SHAPE +
             (STATUS_TONES[tone] || STATUS_TONES.neutral) + '"' +
             (title ? ' title="' + CM.escapeHtml(title) + '"' : '') + '>' +
             '<i class="fas ' + glyph + '" aria-hidden="true"></i>' + CM.escapeHtml(label) + '</span>';
+    };
+    // The same badge as an element, for a list built as DOM nodes.
+    CM.statusBadgeNode = function(tone, icon, label, title) {
+        var glyph = String(icon || 'fa-circle').replace(/[^a-z0-9 -]/g, '');
+        return CM.el('span', {
+            class: STATUS_SHAPE + (STATUS_TONES[tone] || STATUS_TONES.neutral),
+            title: title || null
+        }, [CM.el('i', {class: 'fas ' + glyph, 'aria-hidden': 'true'}), label == null ? '' : String(label)]);
     };
 
     // What a CA account still lacks before it can issue, as keys of
@@ -126,6 +136,53 @@
             out += strings[i];
         }
         return out;
+    };
+
+    // ── DOM builder ──────────────────────────────────────────────
+    // Usage:  CertMate.el('button', {type: 'button', class: 'btn', 'data-id': id}, [icon, 'Label'])
+    // The element is built, not parsed: an attribute value goes in through
+    // setAttribute and a string child as a text node, so no value can become
+    // markup. An attribute whose value is null, undefined or false is left out,
+    // and true sets it empty (`required`, `disabled`). A child may be a node, a
+    // string or a number, an array of them, or null, undefined, false or ''
+    // (nothing).
+    function appendChildren(parent, children) {
+        if (children === null || children === undefined || children === false || children === '') return;
+        if (!Array.isArray(children)) children = [children];
+        children.forEach(function (child) {
+            if (Array.isArray(child)) appendChildren(parent, child);
+            else if (child === null || child === undefined || child === false || child === '') return;
+            else if (typeof child === 'object' && child.nodeType) parent.appendChild(child);
+            else parent.appendChild(document.createTextNode(String(child)));
+        });
+        return parent;
+    }
+    CM.el = function (tag, attrs, children) {
+        var node = document.createElement(tag);
+        if (attrs) {
+            Object.keys(attrs).forEach(function (name) {
+                var value = attrs[name];
+                if (value === null || value === undefined || value === false) return;
+                node.setAttribute(name, value === true ? '' : String(value));
+            });
+        }
+        appendChildren(node, children);
+        return node;
+    };
+    // The same children, as a DocumentFragment: what replaceChildren or
+    // appendChild takes when there is more than one node.
+    CM.fragment = function (children) {
+        return appendChildren(document.createDocumentFragment(), children);
+    };
+    // What a control holds now, to put back later: a button that says
+    // "Saving..." while it works says what it said before when it is done.
+    // A copy is kept and a copy put back each time, as reading and writing the
+    // markup did, so a glyph changed in place meanwhile does not stay changed.
+    CM.keepContent = function (node) {
+        var kept = Array.prototype.map.call(node.childNodes, function (child) { return child.cloneNode(true); });
+        return function () {
+            node.replaceChildren.apply(node, kept.map(function (child) { return child.cloneNode(true); }));
+        };
     };
 
     // ── Toast Notifications ──────────────────────────────────────
@@ -218,13 +275,19 @@
         }
         if (opts.key) toast.setAttribute('data-toast-key', opts.key);
 
-        var headerHtml =
-            '<div class="flex items-start gap-3">' +
-                '<i aria-hidden="true" class="fas ' + (TOAST_ICONS[type] || TOAST_ICONS.info) + ' text-lg mt-0.5 flex-shrink-0"></i>' +
-                '<div class="flex-1 text-sm font-medium">' + CM.escapeHtml(message) + '</div>' +
-                '<button type="button" class="flex-shrink-0 -m-1 inline-flex items-center justify-center min-w-6 min-h-6 rounded text-current opacity-50 hover:opacity-100" data-action="dismiss" aria-label="Dismiss notification">' +
-                '<i class="fas fa-times" aria-hidden="true"></i></button>' +
-            '</div>';
+        var toastIcon = TOAST_ICONS[type] || TOAST_ICONS.info;
+        var header = CM.el('div', {class: 'flex items-start gap-3'}, [
+            CM.el('i', {'aria-hidden': 'true', class: 'fas ' + toastIcon + ' text-lg mt-0.5 flex-shrink-0'}),
+            CM.el('div', {class: 'flex-1 text-sm font-medium'}, message == null ? '' : String(message)),
+            CM.el('button', {
+                type: 'button',
+                class: 'flex-shrink-0 -m-1 inline-flex items-center justify-center min-w-6 min-h-6 rounded ' +
+                    'text-current opacity-50 hover:opacity-100',
+                'data-action': 'dismiss',
+                'aria-label': 'Dismiss notification'
+            },
+                CM.el('i', {class: 'fas fa-times', 'aria-hidden': 'true'}))
+        ]);
 
         // A link the message points to (options.link = {href, text}), e.g.
         // the CRL after a revoke (P45). Same-origin only, decided by the URL
@@ -235,24 +298,28 @@
                 if (new URL(opts.link.href, window.location.href).origin === window.location.origin) link = opts.link;
             } catch (e) { link = null; }
         }
-        var linkRowHtml = link
-            ? '<div class="pl-7 text-xs"><a class="font-medium underline" href="' + CM.escapeHtml(link.href) + '">'
-                + CM.escapeHtml(link.text || link.href) + '</a></div>'
-            : '';
+        var linkRow = link
+            ? CM.el('div', {class: 'pl-7 text-xs'},
+                CM.el('a', {class: 'font-medium underline', href: link.href}, String(link.text || link.href)))
+            : null;
 
-        var reportRowHtml = canReport
-            ? '<div class="pl-7 flex justify-start">' +
-                  '<button data-action="report" class="text-xs font-medium underline opacity-80 hover:opacity-100 disabled:opacity-40 disabled:no-underline disabled:cursor-wait">' +
-                      '<i aria-hidden="true" class="fas fa-bug mr-1"></i>Report this issue' +
-                  '</button>' +
-              '</div>'
-            : '';
+        var reportRow = canReport
+            ? CM.el('div', {class: 'pl-7 flex justify-start'},
+                CM.el('button', {
+                    'data-action': 'report',
+                    class: 'text-xs font-medium underline opacity-80 hover:opacity-100 ' +
+                        'disabled:opacity-40 disabled:no-underline disabled:cursor-wait'
+                }, [
+                    CM.el('i', {'aria-hidden': 'true', class: 'fas fa-bug mr-1'}),
+                    'Report this issue'
+                ]))
+            : null;
 
-        var progressHtml = duration > 0
-            ? '<div class="toast-progress" style="--toast-duration:' + duration + 'ms"></div>'
-            : '';
+        var progress = duration > 0
+            ? CM.el('div', {class: 'toast-progress', style: '--toast-duration:' + duration + 'ms'})
+            : null;
 
-        toast.innerHTML = headerHtml + linkRowHtml + reportRowHtml + progressHtml;
+        toast.replaceChildren(CM.fragment([header, linkRow, reportRow, progress]));
 
         container.appendChild(toast);
 
@@ -617,9 +684,12 @@
             var colors = { info: '#60a5fa', success: '#4ade80', error: '#f87171', warning: '#fbbf24' };
             var now = CM.formatTime(new Date());
             var entry = document.createElement('div');
+            var text = message == null ? '' : String(message);
             entry.style.cssText = 'padding:2px 0;border-bottom:1px solid rgba(255,255,255,0.1)';
-            entry.innerHTML = '<span style="color:#9ca3af">[' + now + ']</span> ' +
-                '<span style="color:' + (colors[type] || colors.info) + '">' + CM.escapeHtml(message) + '</span>';
+            entry.replaceChildren(
+                CM.el('span', {style: 'color:#9ca3af'}, '[' + now + ']'),
+                ' ',
+                CM.el('span', {style: 'color:' + (colors[type] || colors.info)}, text));
             output.appendChild(entry);
             output.scrollTop = output.scrollHeight;
         },
@@ -631,7 +701,7 @@
 
         clear: function() {
             var output = this._output || document.getElementById('debugOutput');
-            if (output) output.innerHTML = '';
+            if (output) output.replaceChildren();
         }
     };
 
@@ -919,7 +989,7 @@
     };
 
     CM.copyDiagnosticsSnapshot = function(buttonEl) {
-        var originalText = buttonEl ? buttonEl.innerHTML : '';
+        var restoreButton = buttonEl ? CM.keepContent(buttonEl) : null;
         if (buttonEl) {
             buttonEl.disabled = true;
             buttonEl.innerHTML = '<i aria-hidden="true" class="fas fa-spinner fa-spin mr-1"></i>Copying…';
@@ -941,7 +1011,7 @@
             .finally(function() {
                 if (buttonEl) {
                     buttonEl.disabled = false;
-                    buttonEl.innerHTML = originalText;
+                    restoreButton();
                 }
             });
     };
@@ -1109,6 +1179,16 @@
         if (args && args.length) out += ' data-args="' + CM.escapeHtml(JSON.stringify(args)) + '"';
         if (pass) out += ' data-pass="' + CM.escapeHtml(pass) + '"';
         return out + ' ';
+    };
+    // The same attributes as an object, for CertMate.el:
+    //   CertMate.el('button', Object.assign({type: 'button'},
+    //       CertMate.doesAttrs('click', 'deleteCertificate', [cert.domain])))
+    CM.doesAttrs = function (type, name, args, pass) {
+        var out = {};
+        out['data-' + type] = name;
+        if (args && args.length) out['data-args'] = JSON.stringify(args);
+        if (pass) out['data-pass'] = pass;
+        return out;
     };
     var CONTROLS = 'a[href], button, input, select, textarea, label, summary';
 

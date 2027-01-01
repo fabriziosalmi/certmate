@@ -182,7 +182,10 @@ def test_every_action_the_table_names_is_exported_and_registered():
 
     js = Path('static/js/inventory.js').read_text()
 
-    named = set(re.findall(r'data-click="InventoryPage\.([A-Za-z_]\w*)"', js))
+    # As markup (data-click="...") or as the attribute of a built element
+    # ('data-click': '...').
+    named = set(re.findall(r'data-click="InventoryPage\.([A-Za-z_]\w*)"', js)
+                + re.findall(r"'data-click': 'InventoryPage\.([A-Za-z_]\w*)'", js))
     assert 'forgetFromEl' in named and 'adoptFromEl' in named, (
         f'the buttons of a row are not wired to an action at all: {sorted(named)}'
     )

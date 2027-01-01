@@ -9,11 +9,6 @@
     'use strict';
 
     var API_HEADERS = { 'Content-Type': 'application/json' };
-    var escapeHtml = (window.CertMate && CertMate.escapeHtml) || function (s) {
-        return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
-            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-        });
-    };
 
     var ROLE_LEVELS = { viewer: 0, operator: 1, admin: 2 };
     var records = [];
@@ -23,6 +18,8 @@
     var currentRole = ((document.getElementById('inventoryApp') || {}).dataset || {}).role || 'viewer';
 
     function el(id) { return document.getElementById(id); }
+    // Markup built as DOM nodes (CertMate.el): no value is parsed as HTML.
+    function dom(tag, attrs, children) { return CertMate.el(tag, attrs, children); }
 
     // A count and the colour it earns, together.
     //
@@ -84,7 +81,7 @@
             unknown: ['neutral', 'fa-question-circle', 'Unknown', unknownTitle || 'No expiry date is known for this certificate']
         };
         var m = map[status] || map.unknown;
-        return CertMate.statusBadge(m[0], m[1], m[2], m[3]);
+        return CertMate.statusBadgeNode(m[0], m[1], m[2], m[3]);
     }
 
     // Only a verified answer is shown as good or revoked; everything else is
@@ -92,7 +89,7 @@
     // The same status pill as the expiry above it (#1511, P68): the cell held
     // the new pill and an older one in another green.
     function revocationBadge(rev) {
-        if (!rev || !rev.status) { return ''; }
+        if (!rev || !rev.status) { return null; }
         // [tone, icon, label, title]
         var map = {
             revoked: ['danger', 'fa-ban', 'Revoked',
@@ -116,21 +113,15 @@
                 'Self-signed, so there is no issuer that could revoke it']
         };
         var m = map[rev.status];
-        if (!m) { return ''; }
-        return CertMate.statusBadge(m[0], m[1], m[2], m[3]);
-    }
-
-    // The markup around a piece, or nothing when the piece is empty: a row with
-    // no revocation answer drew an empty line under its expiry.
-    function wrapped(html, open, close) {
-        return html ? open + html + close : '';
+        if (!m) { return null; }
+        return CertMate.statusBadgeNode(m[0], m[1], m[2], m[3]);
     }
 
     function sourceBadge(source, managed) {
         var cls = managed
             ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300'
             : 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300';
-        return '<span class="inline-block px-2 py-0.5 rounded text-xs ' + cls + '">' + escapeHtml(source || '?') + '</span>';
+        return dom('span', {class: 'inline-block px-2 py-0.5 rounded text-xs ' + cls}, source || '?');
     }
 
     // The key as text, '' when there is none. Shared by the cell and the sort, so
@@ -143,8 +134,7 @@
     }
 
     function keyLabel(key) {
-        var text = keyText(key);
-        return text ? escapeHtml(text) : '—';
+        return keyText(key) || '\u2014';
     }
 
     function subjectCell(r) {
@@ -152,19 +142,21 @@
         var extra = (r.san_dns || []).length > 3 ? ' +' + ((r.san_dns.length) - 3) : '';
         // certbot's certificates carry their names in the SAN only: name them by the first one.
         var cn = r.subject_cn || (r.san_dns || [])[0] || r.managed_domain || '(no name)';
-        var s = '<div class="font-medium text-foreground">' + escapeHtml(cn);
-        // Replaced on every endpoint it was seen on (#1044): kept in the history, and said so.
-        if (r.superseded) {
-            s += ' <span class="inline-block px-1.5 py-0.5 rounded text-xs bg-surface-2 text-muted" '
-                + 'title="A newer certificate replaced it: every endpoint it was seen on now serves another, or CertMate renewed it">superseded</span>';
-        }
-        s += '</div>';
-        // Below md the subject is the only column: the names fill the cell
-        // and take no width of their own (w-0 min-w-full), so a long list of
-        // them is cut with an ellipsis instead of widening the table past a
-        // 360 px screen.
-        if (sans) { s += '<div class="text-xs text-muted truncate max-w-xs max-md:w-0 max-md:min-w-full">' + escapeHtml(sans) + escapeHtml(extra) + '</div>'; }
-        return s;
+        return [
+            dom('div', {class: 'font-medium text-foreground'}, [
+                cn,
+                // Replaced on every endpoint it was seen on (#1044): kept in the history, and said so.
+                r.superseded ? [' ', dom('span', {
+                    class: 'inline-block px-1.5 py-0.5 rounded text-xs bg-surface-2 text-muted',
+                    title: 'A newer certificate replaced it: every endpoint it was seen on now serves another, or CertMate renewed it'
+                }, 'superseded')] : null
+            ]),
+            // Below md the subject is the only column: the names fill the cell
+            // and take no width of their own (w-0 min-w-full), so a long list of
+            // them is cut with an ellipsis instead of widening the table past a
+            // 360 px screen.
+            sans ? dom('div', {class: 'text-xs text-muted truncate max-w-xs max-md:w-0 max-md:min-w-full'}, sans + extra) : null
+        ];
     }
 
     // The first endpoint, and "+N" for the rest. The rest used to be only a
@@ -175,31 +167,32 @@
     // reliably announced as.
     function endpointsCell(r) {
         var eps = r.endpoints || [];
-        if (!eps.length) { return '<span class="text-xs text-muted">—</span>'; }
+        if (!eps.length) { return dom('span', {class: 'text-xs text-muted'}, '\u2014'); }
         var all = eps.map(function (e) { return e.host + ':' + e.port; });
-        var first = '<span class="text-xs font-mono">' + escapeHtml(all[0]) + '</span>';
+        var first = dom('span', {class: 'text-xs font-mono'}, all[0]);
         if (all.length === 1) { return first; }
-        return '<span class="cursor-help whitespace-nowrap" title="' + escapeHtml(all.join('\n')) + '">'
-            + first + ' <span class="text-muted" aria-hidden="true">+' + (all.length - 1) + '</span>'
-            + '<span class="sr-only">, ' + escapeHtml(all.slice(1).join(', ')) + '</span>'
-            + '</span>';
+        return dom('span', {class: 'cursor-help whitespace-nowrap', title: all.join('\n')}, [
+            first, ' ',
+            dom('span', {class: 'text-muted', 'aria-hidden': 'true'}, '+' + (all.length - 1)),
+            dom('span', {class: 'sr-only'}, ', ' + all.slice(1).join(', '))
+        ]);
     }
 
     function actionsCell(r) {
         // Viewers get no buttons at all.
-        if (!roleAtLeast('operator')) { return ''; }
+        if (!roleAtLeast('operator')) { return []; }
         // Pass the fingerprint via a data attribute (read in adoptFromEl /
         // forgetFromEl) rather than interpolating it into an inline onclick
         // JS-string.
-        var fp = escapeHtml(r.fingerprint);
-        var html = '';
+        var fp = r.fingerprint == null ? '' : r.fingerprint;
+        var buttons = [];
         // Only unmanaged (discovered) certificates can be adopted.
         if (!r.managed) {
-            html += '<button type="button" data-fp="' + fp + '" '
-                + 'data-click="InventoryPage.adoptFromEl" data-pass="el" '
-                + 'class="px-2 py-1 text-xs bg-surface-2 text-primary rounded hover:bg-gray-200 dark:hover:bg-gray-600 transition" '
-                + 'title="Take over issuance/renewal of this certificate">'
-                + '<i aria-hidden="true" class="fas fa-hand-holding-medical mr-1"></i>Adopt</button>';
+            buttons.push(dom('button', {
+                type: 'button', 'data-fp': fp, 'data-click': 'InventoryPage.adoptFromEl', 'data-pass': 'el',
+                class: 'px-2 py-1 text-xs bg-surface-2 text-primary rounded hover:bg-gray-200 dark:hover:bg-gray-600 transition',
+                title: 'Take over issuance/renewal of this certificate'
+            }, [dom('i', {'aria-hidden': 'true', class: 'fas fa-hand-holding-medical mr-1'}), 'Adopt']));
         }
         // Forget removes the inventory row (#634). A managed row whose domain
         // CertMate still holds a certificate for has none: that record comes
@@ -209,18 +202,18 @@
         // in the page could remove it: 'managed' never goes back to false.
         // Until the certificate list is known, managed rows show none.
         if (r.managed && (heldDomains === null || !r.managed_domain || heldDomains[r.managed_domain])) {
-            return html;
+            return buttons;
         }
-        html += '<button type="button" data-fp="' + fp + '" '
-            + 'data-click="InventoryPage.forgetFromEl" data-pass="el" '
-            + 'class="ml-1 px-2 py-1 text-xs bg-surface-2 text-muted rounded hover:bg-gray-200 dark:hover:bg-gray-600 transition" '
-            + 'title="Remove this certificate from the inventory">'
-            + '<i aria-hidden="true" class="fas fa-eraser mr-1"></i>Forget</button>';
-        return html;
+        buttons.push(dom('button', {
+            type: 'button', 'data-fp': fp, 'data-click': 'InventoryPage.forgetFromEl', 'data-pass': 'el',
+            class: 'ml-1 px-2 py-1 text-xs bg-surface-2 text-muted rounded hover:bg-gray-200 dark:hover:bg-gray-600 transition',
+            title: 'Remove this certificate from the inventory'
+        }, [dom('i', {'aria-hidden': 'true', class: 'fas fa-eraser mr-1'}), 'Forget']));
+        return buttons;
     }
 
     function issuerText(r) {
-        return r.issuer_cn || r.issuer || '—';
+        return r.issuer_cn || r.issuer || '\u2014';
     }
 
     // Below md the row is the subject cell alone, and this is what the other
@@ -230,16 +223,16 @@
     function phoneSummary(r) {
         var date = (r.not_after || '').slice(0, 10);
         var actions = actionsCell(r);
-        return '<div class="md:hidden mt-1 space-y-1">'
-            + '<div class="flex flex-wrap items-center gap-x-2 gap-y-1">'
-                + statusBadge(r.expiry_status, r.days_until_expiry)
-                + (date ? '<span class="text-xs text-muted">' + escapeHtml(date) + '</span>' : '')
-                + sourceBadge(r.source, r.managed)
-                + revocationBadge(r.revocation)
-            + '</div>'
-            + '<div class="text-xs text-muted break-words">' + escapeHtml(issuerText(r)) + '</div>'
-            + (actions ? '<div class="pt-1">' + actions + '</div>' : '')
-            + '</div>';
+        return dom('div', {class: 'md:hidden mt-1 space-y-1'}, [
+            dom('div', {class: 'flex flex-wrap items-center gap-x-2 gap-y-1'}, [
+                statusBadge(r.expiry_status, r.days_until_expiry),
+                date ? dom('span', {class: 'text-xs text-muted'}, date) : null,
+                sourceBadge(r.source, r.managed),
+                revocationBadge(r.revocation)
+            ]),
+            dom('div', {class: 'text-xs text-muted break-words'}, issuerText(r)),
+            actions.length ? dom('div', {class: 'pt-1'}, actions) : null
+        ]);
     }
 
     // The filters as the controls hold them.
@@ -353,21 +346,26 @@
                 : (hiddenSuperseded
                     ? 'Every certificate in the inventory has been superseded. Tick \u201cShow superseded\u201d to see them.'
                     : 'Inventory is empty. Configure discovery or CT-log monitoring, then Scan now.');
-            body.innerHTML = '<tr><td colspan="7" class="px-4 py-8 text-center text-muted">' + empty + '</td></tr>';
+            body.replaceChildren(dom('tr', null, dom('td', {colspan: '7', class: 'px-4 py-8 text-center text-muted'}, empty)));
             return;
         }
-        body.innerHTML = rows.map(function (r) {
-            return '<tr class="hover:bg-hover">'
-                + '<td class="px-4 py-2">' + subjectCell(r) + phoneSummary(r) + '</td>'
-                + '<td class="px-4 py-2 text-xs text-muted hidden md:table-cell">' + escapeHtml(issuerText(r)) + '</td>'
-                + '<td class="px-4 py-2 hidden md:table-cell">' + statusBadge(r.expiry_status, r.days_until_expiry)
-                    + wrapped(revocationBadge(r.revocation), '<div class="mt-1">', '</div>') + '</td>'
-                + '<td class="px-4 py-2 text-xs hidden md:table-cell">' + keyLabel(r.key) + '</td>'
-                + '<td class="px-4 py-2 hidden md:table-cell">' + sourceBadge(r.source, r.managed) + '</td>'
-                + '<td class="px-4 py-2 hidden md:table-cell">' + endpointsCell(r) + '</td>'
-                + '<td class="px-4 py-2 text-right hidden md:table-cell">' + actionsCell(r) + '</td>'
-                + '</tr>';
-        }).join('');
+        body.replaceChildren(CertMate.fragment(rows.map(function (r) {
+            // No revocation answer, no line for it: a row without one drew an
+            // empty line under its expiry.
+            var revocation = revocationBadge(r.revocation);
+            return dom('tr', {class: 'hover:bg-hover'}, [
+                dom('td', {class: 'px-4 py-2'}, [subjectCell(r), phoneSummary(r)]),
+                dom('td', {class: 'px-4 py-2 text-xs text-muted hidden md:table-cell'}, issuerText(r)),
+                dom('td', {class: 'px-4 py-2 hidden md:table-cell'}, [
+                    statusBadge(r.expiry_status, r.days_until_expiry),
+                    revocation ? dom('div', {class: 'mt-1'}, revocation) : null
+                ]),
+                dom('td', {class: 'px-4 py-2 text-xs hidden md:table-cell'}, keyLabel(r.key)),
+                dom('td', {class: 'px-4 py-2 hidden md:table-cell'}, sourceBadge(r.source, r.managed)),
+                dom('td', {class: 'px-4 py-2 hidden md:table-cell'}, endpointsCell(r)),
+                dom('td', {class: 'px-4 py-2 text-right hidden md:table-cell'}, actionsCell(r))
+            ]);
+        })));
     }
 
     function adopt(fingerprint) {
@@ -378,7 +376,7 @@
             .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
             .then(function (plan) {
                 if (!plan.available) {
-                    window.alert('Cannot adopt this certificate:\n\n' + (plan.reason || 'Not available.'));
+                    CertMate.toast('Cannot adopt this certificate: ' + (plan.reason || 'Not available.'), 'warning');
                     return;
                 }
                 var sans = (plan.san_domains || []).join(', ') || '(none)';
@@ -397,10 +395,10 @@
                     .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
                     .then(function (res) {
                         if (res.ok) { load(true); }
-                        else { window.alert('Adoption failed: ' + (res.j.error || 'unknown error')); }
+                        else { CertMate.toast('Adoption failed: ' + (res.j.error || 'unknown error'), 'error'); }
                     });
             })
-            .catch(function (err) { window.alert('Could not load adoption plan (' + err + ').'); });
+            .catch(function (err) { CertMate.toast('Could not load adoption plan (' + err + ').', 'error'); });
     }
 
     function forget(fingerprint, label) {
@@ -519,7 +517,8 @@
                 render();
             })
             .catch(function (err) {
-                el('inventoryBody').innerHTML = '<tr><td colspan="7" class="px-4 py-8 text-center text-red-500">Failed to load inventory (' + escapeHtml(err) + ').</td></tr>';
+                el('inventoryBody').replaceChildren(dom('tr', null,
+                    dom('td', {colspan: '7', class: 'px-4 py-8 text-center text-red-500'}, 'Failed to load inventory (' + err + ').')));
             });
     }
 
@@ -528,19 +527,21 @@
     // of showing a number nobody stated.
     function registrationExpiryCell(r) {
         if (r.status === 'ok') {
-            return statusBadge(r.expiry_status, r.days_until_expiry, 'No expiry date is known for this registration')
-                + ' <span class="text-xs text-muted">' + escapeHtml((r.expires_at || '').slice(0, 10)) + '</span>';
+            return [statusBadge(r.expiry_status, r.days_until_expiry, 'No expiry date is known for this registration'),
+                ' ', dom('span', {class: 'text-xs text-muted'}, (r.expires_at || '').slice(0, 10))];
         }
         var words = {
             not_published: ['Not published by the registry', 'This registry does not publish when a registration expires.'],
             not_registered: ['Not registered', 'The registry says this name does not exist.'],
             unavailable: ['Could not check', r.error || 'No answer from the registry.']
         }[r.status] || ['Unknown', ''];
-        return '<span class="inline-block px-2 py-0.5 rounded-full text-xs whitespace-nowrap '
-            + (r.status === 'not_registered'
-                ? 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300'
-                : 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300')
-            + '" title="' + escapeHtml(words[1]) + '">' + escapeHtml(words[0]) + '</span>';
+        return dom('span', {
+            class: 'inline-block px-2 py-0.5 rounded-full text-xs whitespace-nowrap '
+                + (r.status === 'not_registered'
+                    ? 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300'
+                    : 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300'),
+            title: words[1]
+        }, words[0]);
     }
 
     // A domain check (registrations, health) is drawn on or off by the
@@ -562,11 +563,12 @@
 
     // The rows in the table, or, when there are none, a sentence in place of
     // the table: outside its scroll box, so a phone shows it whole.
-    function fillCheck(name, rowsHtml, sentence, failed) {
-        el(name + 'Body').innerHTML = rowsHtml || '';
-        el(name + 'Table').classList.toggle('hidden', !rowsHtml);
+    function fillCheck(name, rows, sentence, failed) {
+        rows = rows || [];
+        el(name + 'Body').replaceChildren(CertMate.fragment(rows));
+        el(name + 'Table').classList.toggle('hidden', !rows.length);
         var note = el(name + 'Note');
-        note.classList.toggle('hidden', !!rowsHtml);
+        note.classList.toggle('hidden', !!rows.length);
         note.textContent = sentence || '';
         note.classList.toggle('text-danger-fg', !!failed);
         note.classList.toggle('text-muted', !failed);
@@ -597,30 +599,30 @@
                 setCount('regNotPublished', (s.by_status || {}).not_published);
                 el('regCount').textContent = rows.length ? rows.length + ' domains' : '';
                 if (!rows.length) {
-                    fillCheck('registrations', '', emptyCheckSentence(s.tracked,
+                    fillCheck('registrations', [], emptyCheckSentence(s.tracked,
                         'No domain registrations checked yet: the next scan checks them.',
                         'Nothing to check: there is no domain to track.'));
                     return;
                 }
                 fillCheck('registrations', rows.map(function (r) {
-                    return '<tr class="hover:bg-hover">'
-                        + '<td class="px-4 py-2 font-medium text-foreground">' + escapeHtml(r.domain) + '</td>'
-                        + '<td class="px-4 py-2">' + registrationExpiryCell(r) + '</td>'
-                        + '<td class="px-4 py-2 text-xs text-muted">' + escapeHtml(r.registrar || '—') + '</td>'
-                        + '<td class="px-4 py-2 text-xs text-muted" title="Checked ' + escapeHtml(r.checked_at || '') + '">'
-                        + escapeHtml((r.source || '—').toUpperCase()) + '</td>'
-                        + '</tr>';
-                }).join(''));
+                    return dom('tr', {class: 'hover:bg-hover'}, [
+                        dom('td', {class: 'px-4 py-2 font-medium text-foreground'}, r.domain),
+                        dom('td', {class: 'px-4 py-2'}, registrationExpiryCell(r)),
+                        dom('td', {class: 'px-4 py-2 text-xs text-muted'}, r.registrar || '\u2014'),
+                        dom('td', {class: 'px-4 py-2 text-xs text-muted', title: 'Checked ' + (r.checked_at || '')},
+                            (r.source || '\u2014').toUpperCase())
+                    ]);
+                }));
             })
             .catch(function (err) {
-                fillCheck('registrations', '', 'Failed to load domain registrations (' + err + ').', true);
+                fillCheck('registrations', [], 'Failed to load domain registrations (' + err + ').', true);
             });
     }
 
     // A check's status as a chip. `unknown` is deliberately not green and not
     // red: it means nobody answered, which is neither a pass nor a finding.
     function healthChip(check) {
-        if (!check) { return '<span class="text-xs text-muted">—</span>'; }
+        if (!check) { return dom('span', {class: 'text-xs text-muted'}, '\u2014'); }
         var styles = {
             ok: 'bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300',
             warning: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/40 dark:text-yellow-300',
@@ -629,9 +631,10 @@
         };
         var labels = { ok: 'OK', warning: 'Warning', failing: 'Failing', unknown: 'Not verifiable' };
         var status = check.status || 'unknown';
-        return '<span class="inline-block px-2 py-0.5 rounded-full text-xs whitespace-nowrap '
-            + (styles[status] || styles.unknown) + '" title="' + escapeHtml(check.detail || '')
-            + '">' + escapeHtml(labels[status] || status) + '</span>';
+        return dom('span', {
+            class: 'inline-block px-2 py-0.5 rounded-full text-xs whitespace-nowrap ' + (styles[status] || styles.unknown),
+            title: check.detail || ''
+        }, labels[status] || status);
     }
 
     function loadDomainHealth() {
@@ -648,29 +651,22 @@
                 setCount('healthOk', by.ok);
                 el('healthCount').textContent = rows.length ? rows.length + ' names' : '';
                 if (!rows.length) {
-                    fillCheck('domainHealth', '', emptyCheckSentence(summary.tracked,
+                    fillCheck('domainHealth', [], emptyCheckSentence(summary.tracked,
                         'No names checked yet: the next scan checks them.',
                         'Nothing to check: there is no name to track.'));
                     return;
                 }
                 fillCheck('domainHealth', rows.map(function (r) {
                     var c = r.checks || {};
-                    return '<tr class="hover:bg-hover">'
-                        + '<td class="px-4 py-2 font-medium text-foreground" title="Checked '
-                        + escapeHtml(r.checked_at || '') + '">' + escapeHtml(r.name) + '</td>'
-                        + '<td class="px-4 py-2">' + healthChip(c.spf) + '</td>'
-                        + '<td class="px-4 py-2">' + healthChip(c.dmarc) + '</td>'
-                        + '<td class="px-4 py-2">' + healthChip(c.mx) + '</td>'
-                        + '<td class="px-4 py-2">' + healthChip(c.blocklists) + '</td>'
-                        + '<td class="px-4 py-2">' + healthChip(c.hsts) + '</td>'
-                        + '<td class="px-4 py-2">' + healthChip(c.security_headers) + '</td>'
-                        + '<td class="px-4 py-2">' + healthChip(c.disclosure) + '</td>'
-                        + '<td class="px-4 py-2">' + healthChip(c.weak_tls) + '</td>'
-                        + '</tr>';
-                }).join(''));
+                    return dom('tr', {class: 'hover:bg-hover'}, [
+                        dom('td', {class: 'px-4 py-2 font-medium text-foreground', title: 'Checked ' + (r.checked_at || '')}, r.name)
+                    ].concat(['spf', 'dmarc', 'mx', 'blocklists', 'hsts', 'security_headers', 'disclosure', 'weak_tls'].map(function (check) {
+                        return dom('td', {class: 'px-4 py-2'}, healthChip(c[check]));
+                    })));
+                }));
             })
             .catch(function (err) {
-                fillCheck('domainHealth', '', 'Failed to load domain health (' + err + ').', true);
+                fillCheck('domainHealth', [], 'Failed to load domain health (' + err + ').', true);
             });
     }
 
@@ -783,7 +779,7 @@
     function runScan() {
         var btn = el('scanNowBtn');
         var msg = el('scanMsg');
-        var original = btn.innerHTML;
+        var restoreLabel = CertMate.keepContent(btn);
         btn.disabled = true;
         btn.innerHTML = '<i aria-hidden="true" class="fas fa-spinner fa-spin mr-1"></i>Scanning…';
         if (msg) { msg.textContent = ''; msg.className = 'text-xs text-muted'; }
@@ -807,7 +803,7 @@
             .catch(function () {
                 if (msg) { msg.textContent = 'Scan failed.'; msg.className = 'text-xs text-danger-fg'; }
             })
-            .then(function () { btn.disabled = false; btn.innerHTML = original; });
+            .then(function () { btn.disabled = false; restoreLabel(); });
     }
 
     function gateAdminControls() {

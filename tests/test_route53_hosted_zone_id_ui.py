@@ -21,10 +21,13 @@ def test_the_route53_account_modal_asks_for_the_hosted_zone_id(node):
     _run(node, r"""
 const fs = require('fs');
 global.window = global;
-global.CertMate = {globalActions() {}, actions() {}, escapeHtml: s => String(s),
-    formatTime: () => '12:00', lockScroll() {}, unlockScroll() {}};
+// The fields are built as DOM nodes (CertMate.el): they go into an element.
+const fakeDom = require(require('path').join(process.argv[1], '..', '..', '..', 'tests', 'fake_dom.js'));
+const fakeDocument = fakeDom.createDocument();
+global.CertMate = Object.assign({globalActions() {}, actions() {}, escapeHtml: s => String(s),
+    formatTime: () => '12:00', lockScroll() {}, unlockScroll() {}}, fakeDom.builders(fakeDocument));
 global.setTimeout = () => 0;
-const fields = {innerHTML: '', querySelector() { return null; }};
+const fields = Object.assign(fakeDocument.createElement('div'), {querySelector() { return null; }});
 const modal = {dataset: {}, classList: {add() {}, remove() {}, contains() { return true; }},
     querySelector() { return null; }};
 const elements = {addAccountModal: modal, 'addAccountModal-title': {textContent: ''},

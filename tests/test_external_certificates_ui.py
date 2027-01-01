@@ -20,6 +20,10 @@ JS = Path(__file__).resolve().parent.parent / 'static/js'
 HARNESS = r"""
 const fs = require('fs');
 global.window = global;
+// The pages build controls as DOM nodes (CertMate.el, keepContent): an
+// element here holds children, starting with the word it is drawn with.
+const fakeDom = require(require('path').join(process.argv[1], '..', '..', '..', 'tests', 'fake_dom.js'));
+const fakeDocument = fakeDom.createDocument();
 global.localStorage = {getItem() { return null; }};
 global.setInterval = () => 0;
 const classes = () => {
@@ -30,8 +34,12 @@ const classes = () => {
     remove(...names) { names.forEach(name => values.delete(name)); },
     contains(name) { return values.has(name); }};
 };
-const make = () => ({value: '', disabled: false, checked: false, dataset: {}, textContent: '',
-  classList: classes(), innerHTML: 'Create', setAttribute() {}, addEventListener() {}, focus() { focused = this.id; }});
+const make = () => {
+  const node = Object.assign(fakeDocument.createElement('div'),
+    {value: '', disabled: false, checked: false, focus() { focused = this.id; }});
+  node.textContent = 'Create';
+  return node;
+};
 let focused = null;
 const elements = {};
 ['createCertForm', 'importExistingCertificate', 'importAutoRenew', 'importRenewalCa', 'importRenewalExternal',
@@ -78,7 +86,8 @@ elements.certReplaceSection.querySelectorAll = () => replaceControls;
 global.document = {addEventListener() {}, querySelectorAll(selector) {
     return selector === '[data-import-dropzone]' ? dropZones : [];
   },
-  getElementById(id) { return elements[id] || null; }};
+  getElementById(id) { return elements[id] || null; }, createElement: fakeDocument.createElement,
+  createTextNode: fakeDocument.createTextNode, createDocumentFragment: fakeDocument.createDocumentFragment};
 // The repository's own scripts, run as the page runs them; nothing else is evaluated.
 eval(fs.readFileSync(process.argv[1], 'utf8'));
 CertMate.globalActions = () => {};
