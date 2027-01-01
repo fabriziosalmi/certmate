@@ -197,7 +197,8 @@ def validate_domain(domain: str) -> Tuple[bool, str]:
     
     if domain.startswith(('http://', 'https://')):
         try:
-            domain = urlparse(domain).netloc
+            url = urlparse(domain)
+            domain = url.netloc.removesuffix(f':{url.port}')
             if not domain:
                 return False, "Could not extract a valid domain from the provided URL."
         except ValueError:
